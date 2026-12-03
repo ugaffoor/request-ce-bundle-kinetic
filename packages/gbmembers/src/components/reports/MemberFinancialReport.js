@@ -1777,6 +1777,8 @@ export class MemberFinancialReport extends Component {
         item =>
           item.values['Member ID'] === refund.yourSystemReference ||
           item.values['Billing Customer Id'] === refund.yourSystemReference ||
+          item.values['Billing Customer Reference'] ===
+            refund.yourSystemReference ||
           item.values['First Name'] + ' ' + item.values['Last Name'] ===
             refund.customerName ||
           item.values['Archive Billing Reference'] ===
@@ -1788,6 +1790,8 @@ export class MemberFinancialReport extends Component {
           item =>
             item.member.values['Member ID'] === refund.yourSystemReference ||
             item.member.values['Billing Customer Id'] ===
+              refund.yourSystemReference ||
+            item.member.values['Billing Customer Reference'] ===
               refund.yourSystemReference ||
             item.member.values['First Name'] +
               ' ' +
@@ -1801,16 +1805,19 @@ export class MemberFinancialReport extends Component {
             member: members[idx],
             refundValue: refund.paymentAmount,
           };
+          mIdx = refundMembers.length - 1;
         } else {
           refundMembers[mIdx]['refundValue'] += refund.paymentAmount;
         }
         allTransactionRecords.push({
           type: 'Refunds',
           date: refund.debitDate,
+          id: refund.paymentID,
+          chargeId: refund.yourGeneralReference,
           name:
-            members[idx].values['First Name'] +
+            refundMembers[mIdx].member.values['First Name'] +
             ' ' +
-            members[idx].values['Last Name'],
+            refundMembers[mIdx].member.values['Last Name'],
           amount: Number(refund.paymentAmount).toFixed(2),
         });
       } else {
@@ -3489,7 +3496,10 @@ export class MemberFinancialReport extends Component {
           moment(transaction['date']).format('L HH:MM A') +
           '","' +
           transaction['name'] +
-          '","","' +
+          '","' +
+          transaction['id'] +
+          '","' +
+          transaction['chargeId'] +
           '","' +
           transaction['amount'] +
           '","' +

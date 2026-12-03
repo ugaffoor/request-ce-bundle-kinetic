@@ -214,6 +214,16 @@ export class MembershipReceiptToPrint extends React.Component {
             <span className="label">Membership: </span>
             <span className="name">{this.props.name}</span>
           </span>
+          <span className="address">
+            <span>{this.props.memberItem.values['Address']}</span>
+            <br />
+            <span>
+              {this.props.memberItem.values['Suburb']}
+              {', '}
+            </span>
+            <span>{this.props.memberItem.values['State']} </span>
+            <span>{this.props.memberItem.values['Postcode']}</span>
+          </span>
           <span className="datetime">
             <span className="label">Date: </span>
             {this.datetime.format('Do MMM YYYY h:mmA')}

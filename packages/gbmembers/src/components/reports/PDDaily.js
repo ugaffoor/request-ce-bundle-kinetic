@@ -884,6 +884,114 @@ export class PDDailyReport extends Component {
     return leadsData;
   }
 
+  downloadCSV() {
+    const { leads, startOfWeek, endOfWeek } = this.state;
+    const days = [
+      'Sunday',
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+    ];
+    const contactMethodLabels = {
+      intro_class: 'Intros Appointment',
+      attended_class: 'Intros Taught',
+      noshow_class: 'Intros No Show',
+      phone: 'Phone Calls',
+      email: 'Email Notes',
+      sms: 'SMS Notes',
+      in_person: 'In Person',
+    };
+    const dayOrder = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+
+    const rows = [
+      ['Day of Week', 'Member/Lead', 'Name', 'Report Value', 'Note Value'],
+    ];
+
+    (leads || []).forEach(lead => {
+      const name = `${lead.values['First Name'] || ''} ${lead.values[
+        'Last Name'
+      ] || ''}`.trim();
+
+      const createdAt = moment(lead['createdAt']);
+      if (createdAt.isBetween(startOfWeek, endOfWeek)) {
+        rows.push([days[createdAt.day()], 'Lead', name, 'Lead', '']);
+        if (lead.values['SMS Sent Count']) {
+          rows.push([days[createdAt.day()], 'Lead', name, 'SMS Sent', '']);
+        }
+        if (lead.values['Email Sent Count']) {
+          rows.push([days[createdAt.day()], 'Lead', name, 'Email Sent', '']);
+        }
+      }
+
+      const updatedAt = moment(lead['updatedAt']);
+      if (
+        updatedAt.isBetween(startOfWeek, endOfWeek) &&
+        lead.values['Lead State'] === 'Converted'
+      ) {
+        rows.push([days[updatedAt.day()], 'Lead', name, 'Enrollment', '']);
+      }
+
+      const history =
+        lead.values['History'] !== undefined
+          ? getJson(lead.values['History'])
+          : [];
+      (Array.isArray(history) ? history : []).forEach(entry => {
+        const contactDate = moment(entry['contactDate']);
+        if (contactDate.isBetween(startOfWeek, endOfWeek)) {
+          const label = contactMethodLabels[entry['contactMethod']];
+          if (label) {
+            rows.push([
+              days[contactDate.day()],
+              'Lead',
+              name,
+              label,
+              entry['note'] || entry['notes'] || '',
+            ]);
+          }
+        }
+      });
+    });
+
+    const header = rows[0];
+    const dataRows = rows
+      .slice(1)
+      .sort((a, b) => dayOrder.indexOf(a[0]) - dayOrder.indexOf(b[0]));
+
+    const csvContent = [header, ...dataRows]
+      .map(row =>
+        row
+          .map(
+            cell => `"${String(cell == null ? '' : cell).replace(/"/g, '""')}"`,
+          )
+          .join(','),
+      )
+      .join('\n');
+
+    const filename = `PD_Daily_${startOfWeek.format(
+      'YYYY-MM-DD',
+    )}_to_${endOfWeek.format('YYYY-MM-DD')}.csv`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
   navigateReportPeriod(direction) {
     const newStart = moment(this.state.startOfWeek).add(direction, 'weeks');
     const newEnd = moment(this.state.endOfWeek).add(direction, 'weeks');
@@ -945,11 +1053,27 @@ export class PDDailyReport extends Component {
             </div>
           </div>
         </div>
-        <ReactToPrint
-          trigger={() => <PrinterIcon className="icon icon-svg tablePrint" />}
-          content={() => this.tableComponentRef.current}
-          onBeforePrint={() => new Promise(r => setTimeout(r, 1000))}
-        />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            marginBottom: '8px',
+          }}
+        >
+          <ReactToPrint
+            trigger={() => <PrinterIcon className="icon icon-svg tablePrint" />}
+            content={() => this.tableComponentRef.current}
+            onBeforePrint={() => new Promise(r => setTimeout(r, 1000))}
+          />
+          <button
+            type="button"
+            className="btn btn-primary report-btn-default"
+            onClick={() => this.downloadCSV()}
+          >
+            Download CSV
+          </button>
+        </div>
         <ReactTable
           ref={this.tableComponentRef}
           columns={columns}
