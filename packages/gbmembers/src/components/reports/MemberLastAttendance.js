@@ -8,7 +8,7 @@ import { ReactComponent as PrinterIcon } from '../../images/Print.svg';
 export class MemberLastAttendance extends Component {
   constructor(props) {
     super(props);
-    let data = this.getData(this.props.allMembers, 2);
+    let data = this.getData(this.props.allMembers, 2, true);
     let columns = this.getColumns();
 
     this.tableComponentRef = React.createRef();
@@ -17,6 +17,8 @@ export class MemberLastAttendance extends Component {
       data,
       columns,
       week: '2',
+      onlyActive: true,
+      showOnlyActiveHelp: false,
     };
   }
 
@@ -24,18 +26,22 @@ export class MemberLastAttendance extends Component {
 
   UNSAFE_componentWillMount() {}
 
-  getData(allMembers, week) {
+  getData(allMembers, week, onlyActive) {
     if (!allMembers || allMembers.length <= 0) {
       return [];
     }
     let toWeek = moment().subtract(week, 'weeks');
     let members = allMembers.filter(member => {
-      if (
-        member.values['Status'] !== 'Active' &&
-        member.values['Status'] !== 'Pending Freeze' &&
-        member.values['Status'] !== 'Pending Cancellation'
-      )
-        return false;
+      if (onlyActive) {
+        if (member.values['Status'] !== 'Active') return false;
+      } else {
+        if (
+          member.values['Status'] !== 'Active' &&
+          member.values['Status'] !== 'Pending Freeze' &&
+          member.values['Status'] !== 'Pending Cancellation'
+        )
+          return false;
+      }
       let lastAttendance = moment(member.values['Last Attendance Date']);
       return lastAttendance.isBefore(toWeek) ? true : false;
     });
@@ -59,6 +65,29 @@ export class MemberLastAttendance extends Component {
         };
       });
     return data;
+  }
+
+  downloadCSV() {
+    const { data } = this.state;
+    const headers = ['Name', 'Program', 'Last Attendance Date', 'Weeks Ago'];
+    const rows = data.map(row => [
+      row.name,
+      row.program || '',
+      row.lastAttendance ? moment(row.lastAttendance).format('YYYY-MM-DD') : '',
+      row.lastAttendance
+        ? moment().diff(moment(row.lastAttendance), 'weeks')
+        : '',
+    ]);
+    const csv = [headers, ...rows]
+      .map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `member-last-attendance-${this.state.week}week.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   getColumns(data) {
@@ -102,7 +131,7 @@ export class MemberLastAttendance extends Component {
   }
 
   render() {
-    const { data, columns } = this.state;
+    const { data, columns, onlyActive } = this.state;
     return (
       <span>
         <hr />
@@ -112,39 +141,121 @@ export class MemberLastAttendance extends Component {
         >
           <h6>Member Last Attendance</h6>
         </div>
-        <div className="daysOut">
-          <label htmlFor="days">Days Before</label>
-          <select
-            name="days"
-            id="days"
-            defaultValue={2}
-            onChange={e => {
-              let data = this.getData(
-                this.props.allMembers,
-                parseInt(e.target.value),
-              );
-              this.setState({
-                week: e.target.value,
-                data: data,
-              });
-            }}
-          >
-            <option value="1">1 Week</option>
-            <option value="2">2 Week</option>
-            <option value="3">3 Week</option>
-            <option value="4">4 Week</option>
-            <option value="5">5 Week</option>
-            <option value="6">6 Week</option>
-            <option value="7">7 Week</option>
-            <option value="8">8 Week</option>
-          </select>
-          <div className="droparrow" />
+        <div
+          className="daysOut"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '16px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label htmlFor="days">Weeks Before</label>
+            <select
+              name="days"
+              id="days"
+              defaultValue={2}
+              onChange={e => {
+                let data = this.getData(
+                  this.props.allMembers,
+                  parseInt(e.target.value),
+                  this.state.onlyActive,
+                );
+                this.setState({
+                  week: e.target.value,
+                  data: data,
+                });
+              }}
+            >
+              <option value="1">1 Week</option>
+              <option value="2">2 Week</option>
+              <option value="3">3 Week</option>
+              <option value="4">4 Week</option>
+              <option value="5">5 Week</option>
+              <option value="6">6 Week</option>
+              <option value="7">7 Week</option>
+              <option value="8">8 Week</option>
+            </select>
+            <div className="droparrow" />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label htmlFor="onlyActive" style={{ marginBottom: 0 }}>
+              Only Active
+            </label>
+            <input
+              type="checkbox"
+              id="onlyActive"
+              checked={onlyActive}
+              onChange={e => {
+                const val = e.target.checked;
+                const data = this.getData(
+                  this.props.allMembers,
+                  parseInt(this.state.week),
+                  val,
+                );
+                this.setState({ onlyActive: val, data });
+              }}
+            />
+            <span style={{ position: 'relative', display: 'inline-block' }}>
+              <span
+                style={{
+                  cursor: 'pointer',
+                  color: '#888',
+                  fontSize: '14px',
+                  fontWeight: 'bold',
+                  border: '1px solid #aaa',
+                  borderRadius: '50%',
+                  width: '16px',
+                  height: '16px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  userSelect: 'none',
+                }}
+                onMouseEnter={() => this.setState({ showOnlyActiveHelp: true })}
+                onMouseLeave={() =>
+                  this.setState({ showOnlyActiveHelp: false })
+                }
+              >
+                i
+              </span>
+              {this.state.showOnlyActiveHelp && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: '24px',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    background: '#333',
+                    color: '#fff',
+                    padding: '6px 10px',
+                    borderRadius: '4px',
+                    whiteSpace: 'nowrap',
+                    fontSize: '12px',
+                    zIndex: 100,
+                    pointerEvents: 'none',
+                  }}
+                >
+                  Unchecked shows Active, Pending Freeze and Pending
+                  Cancellations
+                </div>
+              )}
+            </span>
+          </div>
         </div>
         <ReactToPrint
           trigger={() => <PrinterIcon className="icon icon-svg tablePrint" />}
           content={() => this.tableComponentRef.current}
           onBeforePrint={() => new Promise(r => setTimeout(r, 1000))}
         />
+        <button
+          className="btn btn-primary btn-sm"
+          style={{ marginLeft: '8px' }}
+          onClick={() => this.downloadCSV()}
+        >
+          Download CSV
+        </button>
         <ReactTable
           ref={this.tableComponentRef}
           columns={columns}

@@ -624,6 +624,12 @@ export const ReportsView = ({
                   fetchLeadsByDate={fetchLeadsByDate}
                   leadsByDate={leadsByDate}
                   leadsByDateLoading={leadsByDateLoading}
+                  members={members}
+                  fetchMembers={fetchMembers}
+                  membersNextPageToken={membersNextPageToken}
+                  memberInitialLoadComplete={memberInitialLoadComplete}
+                  memberLastFetchTime={memberLastFetchTime}
+                  memberNotesLoaded={memberNotesLoaded}
                   profile={profile}
                   space={space}
                 />
@@ -1364,6 +1370,7 @@ export const ReportsContainer = compose(
         addNotification: addNotification,
         setSystemError: setSystemError,
         bamboraCutoverDate: getAttributeValue(space, 'Bambora Cutoff Date'),
+        stripeCutoverDate: getAttributeValue(space, 'Stripe Cutover Date'),
         useSubAccount:
           getAttributeValue(space, 'PaySmart SubAccount') === 'YES'
             ? true
@@ -1391,6 +1398,7 @@ export const ReportsContainer = compose(
         addNotification: addNotification,
         setSystemError: setSystemError,
         bamboraCutoverDate: getAttributeValue(space, 'Bambora Cutoff Date'),
+        stripeCutoverDate: getAttributeValue(space, 'Stripe Cutover Date'),
         useSubAccount:
           getAttributeValue(space, 'PaySmart SubAccount') === 'YES'
             ? true

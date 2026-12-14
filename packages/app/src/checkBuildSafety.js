@@ -17,3 +17,13 @@ if (debugLine && /if\s*\(\s*true\s*\)/.test(debugLine)) {
   );
   process.exit(1);
 }
+const debugLine435 = memberAppLines[434]; // line 435 (0-indexed)
+if (debugLine435 && /if\s*\(\s*true\s*\)/.test(debugLine435)) {
+  console.error(
+    chalk.red(
+      '\n⚠  WARNING: memberApp.js line 435 contains `if (true)` — the Bambora Stripe Migration debug block is enabled!\n' +
+        '   Change it back to `if (false)` before building.\n',
+    ),
+  );
+  process.exit(1);
+}

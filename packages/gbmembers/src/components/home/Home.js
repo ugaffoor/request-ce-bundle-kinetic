@@ -240,6 +240,9 @@ export const HomeView = ({
                 SUCCESSFULpaymentHistoryLoading={
                   SUCCESSFULpaymentHistoryLoading
                 }
+                fetchCashPaymentsByDate={fetchCashPaymentsByDate}
+                cashPaymentsByDate={cashPaymentsByDate}
+                cashPaymentsByDateLoading={cashPaymentsByDateLoading}
                 space={space}
                 locale={locale}
                 profile={profile}
@@ -470,6 +473,7 @@ export const HomeContainer = compose(
         setSystemError: setSystemError,
         timezone: getTimezone(profile.timezone, space.defaultTimezone),
         bamboraCutoverDate: getAttributeValue(space, 'Bambora Cutoff Date'),
+        stripeCutoverDate: getAttributeValue(space, 'Stripe Cutover Date'),
         useSubAccount:
           getAttributeValue(space, 'PaySmart SubAccount') === 'YES'
             ? true
@@ -499,6 +503,7 @@ export const HomeContainer = compose(
         setSystemError: setSystemError,
         timezone: getTimezone(profile.timezone, space.defaultTimezone),
         bamboraCutoverDate: getAttributeValue(space, 'Bambora Cutoff Date'),
+        stripeCutoverDate: getAttributeValue(space, 'Stripe Cutover Date'),
         useSubAccount:
           getAttributeValue(space, 'PaySmart SubAccount') === 'YES'
             ? true

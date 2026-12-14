@@ -22,7 +22,6 @@ import MomentLocaleUtils, {
 } from 'react-day-picker/moment';
 import { getLocalePreference } from '../Member/MemberUtils';
 import { I18n } from '@kineticdata/react';
-import { translate } from '../../lib/translate';
 import { getAttributeValue } from '../../lib/react-kinops-components/src/utils';
 import { KappNavLink as NavLink } from 'common';
 import { DeleteLeadsModalContainer } from './DeleteLeadsModalContainer';
@@ -37,19 +36,6 @@ const lead_activities_url =
 const journey_events_url =
   'app/api/v1/datastore/forms/journey-event/submissions?include=details,values&index=values[Record ID]&limit=1000';
 const no_data_placeholder = 'No records found';
-
-// Roughly what the page chrome above the grid occupies -- heading, the app
-// header and the report's own controls. Subtracted from the window so the
-// grid fills what is left instead of sitting in a fixed 450px box.
-const GRID_CHROME_ALLOWANCE = 300;
-const MIN_GRID_HEIGHT = 240;
-
-const fitGridHeight = () =>
-  Math.max(
-    MIN_GRID_HEIGHT,
-    (typeof window !== 'undefined' ? window.innerHeight : 800) -
-      GRID_CHROME_ALLOWANCE,
-  );
 
 const ExpandNotesCellButton = ({ cell, onSelect, label }) => {
   var notes = getJson(cell.getValue());
@@ -121,18 +107,6 @@ const ExpandCellButton = ({ cell, onSelect, label }) => {
   );
 };
 
-// One expander for a lead's whole history. Opens notes, events and all four
-// message tables in a single panel beneath the row, instead of six cells each
-// needing its own click.
-const ExpandAllActivityButton = ({ cell }) => (
-  <button
-    className="grid-cell-expand show-sub-grid btn btn-xs"
-    onClick={() => compThis.handleAllActivityClick(compThis, cell)}
-  >
-    Show
-  </button>
-);
-
 export class LeadsActivityReport extends Component {
   constructor(props) {
     super(props);
@@ -144,34 +118,38 @@ export class LeadsActivityReport extends Component {
     this.handleEventsCellClick = this.handleEventsCellClick.bind(this);
     this.setDeleteLeadsModal = this.setDeleteLeadsModal.bind(this);
 
+    const dateSorter = function(a, b, aRow, bRow, column, dir) {
+      const fmt = moment.localeData().longDateFormat('L');
+      if (!a && !b) return 0;
+      if (!a) return dir === 'asc' ? 1 : -1;
+      if (!b) return dir === 'asc' ? -1 : 1;
+      const ma = moment(a, fmt);
+      const mb = moment(b, fmt);
+      if (dir === 'asc') return mb.isAfter(ma) ? 1 : -1;
+      return ma.isAfter(mb) ? -1 : 1;
+    };
+
+    const dateTimeSorter = function(a, b, aRow, bRow, column, dir) {
+      const fmt = moment.localeData().longDateFormat('L') + ' HH:mm';
+      if (!a && !b) return 0;
+      if (!a) return dir === 'asc' ? 1 : -1;
+      if (!b) return dir === 'asc' ? -1 : 1;
+      const ma = moment(a, fmt);
+      const mb = moment(b, fmt);
+      if (dir === 'asc') return mb.isAfter(ma) ? 1 : -1;
+      return ma.isAfter(mb) ? -1 : 1;
+    };
+
     this.allColumns = [
       {
         title: 'Created Date',
         field: 'createdDate',
-        sorter: function(a, b, aRow, bRow, column, dir, sorterParams) {
-          a = moment(a, 'L HH:mm');
-          b = moment(b, 'L HH:mm');
-          if (dir === 'asc') {
-            return b.isAfter(a) ? 1 : -1;
-          } else if (dir === 'desc') {
-            return a.isAfter(b) ? -1 : 1;
-          }
-          return 0;
-        },
+        sorter: dateTimeSorter,
       },
       {
         title: 'Last Modified Date',
         field: 'lastModifiedDate',
-        sorter: function(a, b, aRow, bRow, column, dir, sorterParams) {
-          a = moment(a, 'L HH:mm');
-          b = moment(b, 'L HH:mm');
-          if (dir === 'asc') {
-            return b.isAfter(a) ? 1 : -1;
-          } else if (dir === 'desc') {
-            return a.isAfter(b) ? -1 : 1;
-          }
-          return 0;
-        },
+        sorter: dateTimeSorter,
       },
       {
         title: 'Name',
@@ -179,70 +157,28 @@ export class LeadsActivityReport extends Component {
         tooltip: true,
         bottomCalc: 'count',
         formatter: reactFormatter(<OpenLeadCellButton />),
-        // A search box under the heading. This is a HEADER filter, which
-        // Tabulator keeps separate from the programmatic setFilter/clearFilter
-        // calls the report's own filter panel makes -- so typing a name here
-        // stacks with those filters and survives them being changed, and
-        // nothing has to be rebuilt to apply it.
-        headerFilter: 'input',
-        headerFilterPlaceholder: 'Search name',
       },
       { title: 'Gender', field: 'gender' },
       { title: 'Status', field: 'status' },
       { title: 'Email', field: 'email', tooltip: true },
       { title: 'Phone', field: 'phone', tooltip: true },
       { title: 'Address', field: 'address', tooltip: true },
-      { title: translate('Suburb'), field: 'suburb', tooltip: true },
+      { title: K.translate('Suburb'), field: 'suburb', tooltip: true },
       { title: 'State', field: 'state' },
       { title: 'Age (Years)', field: 'age' },
       { title: 'Opt-Out', field: 'optout' },
-      { title: translate('Source'), field: 'source' },
-      { title: translate('Source Reference 1'), field: 'sourceReference1' },
-      { title: translate('Source Reference 2'), field: 'sourceReference2' },
-      { title: translate('Kids/Adults'), field: 'sourceReference3' },
-      { title: translate('Source Reference 4'), field: 'sourceReference4' },
-      { title: translate('Source Reference 5'), field: 'sourceReference5' },
-      {
-        title: 'Reminder Date',
-        field: 'reminderDate',
-        sorter: function(a, b, aRow, bRow, column, dir, sorterParams) {
-          if (dir === 'asc' && b !== '' && a !== '') {
-            a = moment(a, 'L');
-            b = moment(b, 'L');
-            return b.isAfter(a) ? 1 : -1;
-          } else if (dir === 'desc' && b !== '' && a !== '') {
-            a = moment(a, 'L');
-            b = moment(b, 'L');
-            return a.isAfter(b) ? -1 : 1;
-          }
-
-          if (dir === 'asc' && b === '' && a === '') {
-            return 0;
-          } else if (dir === 'asc' && a === '' && b !== '') {
-            return 1;
-          } else if (dir === 'asc' && a !== '' && b === '') {
-            return -1;
-          } else if (dir === 'desc' && a !== '' && b === '') {
-            return -1;
-          } else if (dir === 'desc' && a === '' && b !== '') {
-            return -1;
-          }
-
-          return 0;
-        },
-      },
+      { title: K.translate('Source'), field: 'source' },
+      { title: K.translate('Source Reference 1'), field: 'sourceReference1' },
+      { title: K.translate('Source Reference 2'), field: 'sourceReference2' },
+      { title: K.translate('Kids/Adults'), field: 'sourceReference3' },
+      { title: K.translate('Source Reference 4'), field: 'sourceReference4' },
+      { title: K.translate('Source Reference 5'), field: 'sourceReference5' },
+      { title: 'Reminder Date', field: 'reminderDate', sorter: dateSorter },
       { title: 'Days Since Last Contact', field: 'daysSinceLastContact' },
-      { title: 'Last Contact Date', field: 'lastContactDate' },
       {
-        title: 'All Activity',
-        field: 'allActivity',
-        formatter: reactFormatter(<ExpandAllActivityButton />),
-        headerSort: false,
-        // Carries no data of its own, so it has no place in a CSV export.
-        download: false,
-        // Shown by the "Group activity" option in the header.
-        visible: false,
-        width: 90,
+        title: 'Last Contact Date',
+        field: 'lastContactDate',
+        sorter: dateSorter,
       },
       {
         title: 'Notes',
@@ -316,16 +252,16 @@ export class LeadsActivityReport extends Component {
       { label: 'Status', value: 'status' },
       { label: 'Email', value: 'email' },
       { label: 'Address', value: 'address' },
-      { label: translate('Suburb'), value: 'suburb' },
+      { label: K.translate('Suburb'), value: 'suburb' },
       { label: 'State', value: 'state' },
       { label: 'Age (Years)', value: 'age' },
       { label: 'Opt-Out', value: 'optout' },
-      { label: translate('Source'), value: 'source' },
-      { label: translate('Source Reference 1'), value: 'sourceReference1' },
-      { label: translate('Source Reference 2'), value: 'sourceReference2' },
-      { label: translate('Kids/Adults'), value: 'sourceReference3' },
-      { label: translate('Source Reference 4'), value: 'sourceReference4' },
-      { label: translate('Source Reference 5'), value: 'sourceReference5' },
+      { label: K.translate('Source'), value: 'source' },
+      { label: K.translate('Source Reference 1'), value: 'sourceReference1' },
+      { label: K.translate('Source Reference 2'), value: 'sourceReference2' },
+      { label: K.translate('Kids/Adults'), value: 'sourceReference3' },
+      { label: K.translate('Source Reference 4'), value: 'sourceReference4' },
+      { label: K.translate('Source Reference 5'), value: 'sourceReference5' },
       { label: 'Reminder Date', value: 'reminderDate', dataType: 'date' },
       { label: 'Days Since Last Contact', value: 'daysSinceLastContact' },
       {
@@ -347,16 +283,16 @@ export class LeadsActivityReport extends Component {
       { label: 'Email', value: 'email' },
       { label: 'Phone', value: 'phone' },
       { label: 'Address', value: 'address' },
-      { label: translate('Suburb'), value: 'suburb' },
+      { label: K.translate('Suburb'), value: 'suburb' },
       { label: 'State', value: 'state' },
       { label: 'Age (Years)', value: 'age' },
       { label: 'Opt-Out', value: 'optout' },
-      { label: translate('Source'), value: 'source' },
-      { label: translate('Source Reference 1'), value: 'sourceReference1' },
-      { label: translate('Source Reference 2'), value: 'sourceReference2' },
-      { label: translate('Kids/Adults'), value: 'sourceReference3' },
-      { label: translate('Source Reference 4'), value: 'sourceReference4' },
-      { label: translate('Source Reference 5'), value: 'sourceReference5' },
+      { label: K.translate('Source'), value: 'source' },
+      { label: K.translate('Source Reference 1'), value: 'sourceReference1' },
+      { label: K.translate('Source Reference 2'), value: 'sourceReference2' },
+      { label: K.translate('Kids/Adults'), value: 'sourceReference3' },
+      { label: K.translate('Source Reference 4'), value: 'sourceReference4' },
+      { label: K.translate('Source Reference 5'), value: 'sourceReference5' },
       { label: 'Reminder Date', value: 'reminderDate', dataType: 'date' },
       { label: 'Days Since Last Contact', value: 'daysSinceLastContact' },
       {
@@ -420,10 +356,7 @@ export class LeadsActivityReport extends Component {
 
     this.state = {
       columns: columns,
-      groupActivity: false,
       activityData: this.activityData,
-      gridHeight: fitGridHeight(),
-      showControls: false,
       filterColumns: this.columnsToHide,
       filters: [],
       selectedFilterValueOptions: [],
@@ -459,68 +392,6 @@ export class LeadsActivityReport extends Component {
       this.props.fetchLeads();
     }
   }
-
-  componentDidMount() {
-    window.addEventListener('resize', this.handleWindowResize);
-  }
-
-  componentWillUnmount() {
-    window.removeEventListener('resize', this.handleWindowResize);
-    if (this.gridResizeObserver) {
-      this.gridResizeObserver.disconnect();
-      this.gridResizeObserver = null;
-    }
-  }
-
-  handleWindowResize = () => {
-    // A height the user dragged to is theirs to keep -- resizing the window
-    // should not throw it away.
-    if (this.gridHeightIsManual) {
-      return;
-    }
-    this.setState({ gridHeight: fitGridHeight() });
-  };
-
-  /**
-   * Watches the resizable wrapper.
-   *
-   * Dragging the handle changes the wrapper, not the table inside it:
-   * Tabulator recalculates on WINDOW resize only, so without a redraw the
-   * extra space stays blank. Attached through the ref rather than on mount,
-   * so it survives the grid being conditionally rendered.
-   */
-  attachGridWrapper = element => {
-    if (this.gridResizeObserver) {
-      this.gridResizeObserver.disconnect();
-      this.gridResizeObserver = null;
-    }
-    if (!element || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-
-    this.gridResizeObserver = new ResizeObserver(entries => {
-      const observed = Math.round(entries[0].contentRect.height);
-      // A size we did not ask for means the drag handle was used.
-      if (Math.abs(observed - (this.state.gridHeight || 0)) > 2) {
-        this.gridHeightIsManual = true;
-      }
-      // rAF so a drag redraws once per frame rather than per pixel.
-      window.cancelAnimationFrame(this.gridRedrawFrame);
-      this.gridRedrawFrame = window.requestAnimationFrame(() => {
-        const grid =
-          this.leadsActivityGridref && this.leadsActivityGridref.current;
-        try {
-          if (grid && grid.redraw) {
-            grid.redraw(true);
-          }
-        } catch (e) {
-          // Redrawing a table that is being torn down is not worth throwing
-          // over -- the grid is going away regardless.
-        }
-      });
-    });
-    this.gridResizeObserver.observe(element);
-  };
 
   getTablePreferences = reportPreferences => {
     let obj = null;
@@ -573,21 +444,28 @@ export class LeadsActivityReport extends Component {
   };
 
   dateFilter = (data, params) => {
-    let dateValue = moment(params.value).format('YYYY-MM-DD');
+    const localeDateFormat = moment.localeData().longDateFormat('L');
+    let dateValue = moment(params.value, 'YYYY-MM-DD');
     switch (params.type) {
       case '=':
         return data[params.field]
-          ? moment(data[params.field], 'DD-MM-YYYY').isSame(dateValue, 'day')
+          ? moment(data[params.field], localeDateFormat).isSame(
+              dateValue,
+              'day',
+            )
           : false;
         break;
       case '<':
         return data[params.field]
-          ? moment(data[params.field], 'DD-MM-YYYY').isBefore(dateValue, 'day')
+          ? moment(data[params.field], localeDateFormat).isBefore(
+              dateValue,
+              'day',
+            )
           : false;
         break;
       case '<=':
         return data[params.field]
-          ? moment(data[params.field], 'DD-MM-YYYY').isSameOrBefore(
+          ? moment(data[params.field], localeDateFormat).isSameOrBefore(
               dateValue,
               'day',
             )
@@ -595,12 +473,15 @@ export class LeadsActivityReport extends Component {
         break;
       case '>':
         return data[params.field]
-          ? moment(data[params.field], 'DD-MM-YYYY').isAfter(dateValue, 'day')
+          ? moment(data[params.field], localeDateFormat).isAfter(
+              dateValue,
+              'day',
+            )
           : false;
         break;
       case '>=':
         return data[params.field]
-          ? moment(data[params.field], 'DD-MM-YYYY').isSameOrAfter(
+          ? moment(data[params.field], localeDateFormat).isSameOrAfter(
               dateValue,
               'day',
             )
@@ -608,7 +489,10 @@ export class LeadsActivityReport extends Component {
         break;
       case '!=':
         return data[params.field]
-          ? !moment(data[params.field], 'DD-MM-YYYY').isSame(dateValue, 'day')
+          ? !moment(data[params.field], localeDateFormat).isSame(
+              dateValue,
+              'day',
+            )
           : false;
         break;
       case 'like':
@@ -620,9 +504,11 @@ export class LeadsActivityReport extends Component {
         if (!data[params.field]) {
           return false;
         }
-        let dateVal = moment(data[params.field]).format('DD-MM-YYYY');
         return params.includes.some(value =>
-          moment(value, 'YYYY-MM-DD').isSame(dateVal, 'day'),
+          moment(data[params.field], localeDateFormat).isSame(
+            moment(value, 'YYYY-MM-DD'),
+            'day',
+          ),
         );
         break;
     }
@@ -1024,6 +910,43 @@ export class LeadsActivityReport extends Component {
         filter.filterValue = JSON.parse(filter.filterValue);
       }
     });
+
+    // Restore filterIds so remove-filter works for loaded preferences
+    filters.forEach(filter => {
+      if (!filter.filterId) return;
+      if (filter.filterType === 'Date Range') {
+        const match = /startDate:([^,]+),\s*endDate:([^\]]+)/.exec(
+          filter.filterValue,
+        );
+        if (match) {
+          this.filterIds[filter.filterId] = {
+            field: filter.filterColumn,
+            startDate: match[1].trim(),
+            endDate: match[2].trim(),
+          };
+        }
+      } else if (filter.filterType === 'includes') {
+        this.filterIds[filter.filterId] = {
+          field: filter.filterColumn,
+          includes: Array.isArray(filter.filterValue)
+            ? filter.filterValue
+            : JSON.parse(filter.filterValue),
+        };
+      } else {
+        const col = this.columnsToHide.find(
+          c => c.value === filter.filterColumn,
+        );
+        if (col && col.dataType === 'date') {
+          this.filterIds[filter.filterId] = {
+            field: filter.filterColumn,
+            type: filter.filterType,
+            value: filter.filterValue,
+            includes: [],
+          };
+        }
+      }
+    });
+
     var filterColumns = this.columnsToHide.filter(
       column =>
         !preference['Hidden Columns'].some(elm => elm.value === column.value),
@@ -1064,6 +987,32 @@ export class LeadsActivityReport extends Component {
               includes: filter.filterValue,
             },
           );
+        } else if (filter.filterType === 'Date Range') {
+          const match = /startDate:([^,]+),\s*endDate:([^\]]+)/.exec(
+            filter.filterValue,
+          );
+          if (match) {
+            compThis.leadsActivityGridref.current.addFilter(
+              compThis.dateRangeFilter,
+              {
+                field: filter.filterColumn,
+                startDate: match[1].trim(),
+                endDate: match[2].trim(),
+              },
+            );
+          }
+        } else if (
+          filter.filterId &&
+          compThis.columnsToHide.some(
+            col => col.value === filter.filterColumn && col.dataType === 'date',
+          )
+        ) {
+          compThis.leadsActivityGridref.current.addFilter(compThis.dateFilter, {
+            field: filter.filterColumn,
+            type: filter.filterType,
+            value: filter.filterValue,
+            includes: [],
+          });
         } else {
           compThis.leadsActivityGridref.current.addFilter(
             filter.filterColumn,
@@ -1345,156 +1294,6 @@ export class LeadsActivityReport extends Component {
       $(btnElement).text('Hide');
       //that.setState({isGridLoading: false});
     }
-  };
-
-  /**
-   * Shows or hides the "All Activity" column. Both the live table and the
-   * column definition are updated: the definition is what the table is
-   * rebuilt from whenever its data changes, so updating only the live table
-   * would lose the setting on the next rebuild.
-   */
-  toggleGroupActivity = () => {
-    const groupActivity = !this.state.groupActivity;
-    const grid = this.leadsActivityGridref && this.leadsActivityGridref.current;
-    if (grid) {
-      if (groupActivity) {
-        grid.showColumn('allActivity');
-      } else {
-        grid.hideColumn('allActivity');
-      }
-    }
-    this.setState(state => ({
-      groupActivity,
-      columns: state.columns.map(
-        column =>
-          column.field === 'allActivity'
-            ? { ...column, visible: groupActivity }
-            : column,
-      ),
-    }));
-  };
-
-  /**
-   * Opens every activity type for one lead in a single panel beneath the row
-   * -- notes, events, and the four message tables -- so their whole history
-   * is one click rather than six. Reuses the same fetches and column
-   * definitions as the individual expanders, and follows their rules: one
-   * panel per row, and opening this closes any of theirs.
-   */
-  handleAllActivityClick = (that, cell) => {
-    const cellElement = cell.getElement();
-    const row = cell.getRow();
-    const rowEl = row.getElement();
-    const button = $(cellElement).find('.grid-cell-expand');
-
-    if ($(rowEl).find('.report-activity-group').length > 0) {
-      $(rowEl)
-        .find('.report-activity-group')
-        .remove();
-      button
-        .removeClass('hide-sub-grid')
-        .addClass('show-sub-grid')
-        .text('Show');
-      $(cellElement).css('background-color', 'white');
-      return;
-    }
-
-    // Close whatever else is open on this row, resetting its button the same
-    // way the single-type handlers reset each other.
-    $(rowEl)
-      .find('.report-sub-table')
-      .remove();
-    row.getCells().forEach(other => {
-      const el = other.getElement();
-      $(el).css('background-color', 'white');
-      $(el)
-        .find('.hide-sub-grid')
-        .removeClass('hide-sub-grid')
-        .addClass('show-sub-grid')
-        .text('Show');
-      $(el)
-        .find('.rt-expander.opened')
-        .removeClass('opened')
-        .addClass('closed');
-    });
-
-    const leadId = row.getData()['id'];
-    const holder = document.createElement('div');
-    $(holder).addClass('report-sub-table report-activity-group');
-
-    // A titled section per activity type, returned as the element to render
-    // that type's table into.
-    const section = title => {
-      const wrap = document.createElement('div');
-      $(wrap).addClass('report-activity-section');
-      const heading = document.createElement('div');
-      $(heading)
-        .addClass('report-activity-heading')
-        .text(title);
-      const target = document.createElement('div');
-      wrap.appendChild(heading);
-      wrap.appendChild(target);
-      holder.appendChild(wrap);
-      return target;
-    };
-
-    const subTable = (columns, data) => (
-      <ReactTabulator
-        columns={columns}
-        data={data}
-        placeholder={no_data_placeholder}
-        options={{ height: data.length ? 30 + data.length * 50 : 80 }}
-      />
-    );
-
-    // Notes travel with the row -- nothing to fetch.
-    const history = getJson(row.getData()['history']);
-    ReactDOM.render(subTable(this.notesColumns, history), section('Notes'));
-
-    // Events.
-    const leadItem = this.props.leads.find(l => l.id === leadId);
-    const eventsTarget = section('Events');
-    this.fetchDatastoreData(
-      leadId,
-      journey_events_url + '&q=values[Record ID]="' + leadId + '"',
-      leadItem,
-      this.props.triggers,
-    ).then(events => {
-      ReactDOM.render(
-        <LeadEvents events={events} leadItem={leadItem} />,
-        eventsTarget,
-      );
-    });
-
-    // The four message tables, fetched in parallel: the sections are laid out
-    // immediately so each fills in as its data arrives.
-    [
-      ['Emails Sent', 'Outbound', 'Email', this.emailsSentColumns],
-      ['Emails Received', 'Inbound', 'Email', this.emailsReceivedColumns],
-      ['SMS Sent', 'Outbound', 'SMS', this.smsSentColumns],
-      ['SMS Received', 'Inbound', 'SMS', this.smsReceivedColumns],
-    ].forEach(([title, direction, type, columns]) => {
-      const target = section(title);
-      const url =
-        lead_activities_url +
-        '&q=values[Lead ID]="' +
-        leadId +
-        '"+AND+values[Direction]="' +
-        direction +
-        '"+AND+values[Type]="' +
-        type +
-        '"';
-      this.fetchData(leadId, url).then(rows => {
-        ReactDOM.render(subTable(columns, rows), target);
-      });
-    });
-
-    rowEl.appendChild(holder);
-    button
-      .removeClass('show-sub-grid')
-      .addClass('hide-sub-grid')
-      .text('Hide');
-    $(cellElement).css('background-color', '#ced7e5');
   };
 
   handleNotesCellClick = (that, cell) => {
@@ -1976,12 +1775,10 @@ export class LeadsActivityReport extends Component {
     this.setState({ deleteLeadsModal: show });
   }
   render() {
-    const recordCount = (this.state.activityData || []).length;
     const options = {
-      // Fills the resizable wrapper below rather than a fixed box.
-      height: '100%',
+      height: 450,
       pagination: 'local',
-      paginationSize: 10,
+      paginationSize: 1000,
       paginationSizeSelector: [10, 20, 50, 100, 1000, 10000],
       tooltipsHeader: true,
       downloadDataFormatter: data => data,
@@ -1997,35 +1794,8 @@ export class LeadsActivityReport extends Component {
       <span className="reportContent">
         <div className="header">
           <h6>Leads Activity Report</h6>
-          <button
-            type="button"
-            className="btn btn-link"
-            aria-expanded={this.state.showControls}
-            onClick={() =>
-              this.setState(state => ({ showControls: !state.showControls }))
-            }
-          >
-            {this.state.showControls ? 'Hide' : 'Show'} filters &amp; columns
-            {this.state.filters.length > 0
-              ? ` (${this.state.filters.length} active)`
-              : ''}
-          </button>
-          <label className="report-option">
-            <input
-              type="checkbox"
-              checked={this.state.groupActivity}
-              onChange={this.toggleGroupActivity}
-            />{' '}
-            Group activity
-          </label>
         </div>
-        <div
-          className="table-controls"
-          // Hidden rather than unmounted: the panel holds filter, column and
-          // preference state, and tearing it down would reset all of it every
-          // time it was closed.
-          style={{ display: this.state.showControls ? undefined : 'none' }}
-        >
+        <div className="table-controls">
           <div className="col-md-12">
             <div className="row">
               <div className="col-md-12">
@@ -2296,24 +2066,10 @@ export class LeadsActivityReport extends Component {
             </div>
           </div>
         ) : null}
-        <p className="record-count">
-          {recordCount} {recordCount === 1 ? 'record' : 'records'}
-        </p>
-        <div
-          className="row tableData"
-          ref={this.attachGridWrapper}
-          style={{
-            height: this.state.gridHeight,
-            minHeight: MIN_GRID_HEIGHT,
-            // Native drag handle, bottom-right. No library needed.
-            resize: 'vertical',
-            overflow: 'hidden',
-          }}
-        >
+        <div className="row tableData">
           <ReactTabulator
             key={this.state.columns.map(c => c.field).join(',')}
             columns={this.state.columns}
-            placeholder={no_data_placeholder}
             data={this.state.activityData}
             options={options}
             renderComplete={e => this.hideColumns()}

@@ -923,7 +923,7 @@ class PayNow extends Component {
         var data = JSON.parse(response.data.data);
         console.log(JSON.stringify(data));
         posThis.setState({
-          status: data['status'],
+          status: String(data['status']),
           status_message: data['status_message'],
           errors: data['errors'],
           auth_code: data['auth_code'],
@@ -933,7 +933,7 @@ class PayNow extends Component {
           datetime: moment(),
         });
 
-        if (data['status'] === '1') {
+        if (String(data['status']) === '1') {
           posThis.completeCheckout();
         } else {
           posThis.setState({
@@ -969,8 +969,22 @@ class PayNow extends Component {
     var posSystem = getAttributeValue(this.props.space, 'POS System');
     var posServiceURL = getAttributeValue(this.props.space, 'POS Service URL');
     var schoolName = getAttributeValue(this.props.space, 'School Name');
+    var customerId =
+      this.state.memberItem !== undefined
+        ? this.state.memberItem.values['Billing Customer Id']
+        : undefined;
 
-    if (
+    if (this.isMigratedToStripe()) {
+      this.processStripePayment(
+        posServiceURL,
+        this.props.spaceSlug,
+        'Stripe',
+        customerId,
+        schoolName,
+        uuid(),
+        this,
+      );
+    } else if (
       posSystem === 'Bambora' ||
       (posSystem === 'Stripe' &&
         billingSystem === 'Bambora' &&
@@ -993,10 +1007,7 @@ class PayNow extends Component {
         posServiceURL,
         this.props.spaceSlug,
         'Stripe',
-        this.state.memberItem !== undefined &&
-        this.state.memberItem.values['Billing Customer Id'].includes('cus_')
-          ? this.state.memberItem.values['Billing Customer Id']
-          : undefined,
+        String(customerId || '').startsWith('cus_') ? customerId : undefined,
         schoolName,
         uuid(),
         this,
@@ -1812,6 +1823,30 @@ class PayNow extends Component {
     });
   }
 
+  isMigratedToStripe() {
+    const customerId = this.state.memberItem
+      ? this.state.memberItem.values['Billing Customer Id']
+      : '';
+    return (
+      getAttributeValue(this.props.space, 'Bambora Stripe Migration') ===
+        'YES' && String(customerId || '').startsWith('cus_')
+    );
+  }
+
+  isLegacyBambora() {
+    return (
+      getAttributeValue(this.props.space, 'POS System') === 'Bambora' &&
+      !this.isMigratedToStripe()
+    );
+  }
+
+  isStripeMode() {
+    return (
+      getAttributeValue(this.props.space, 'POS System') === 'Stripe' ||
+      this.isMigratedToStripe()
+    );
+  }
+
   render() {
     return (
       <div>
@@ -1970,11 +2005,20 @@ class PayNow extends Component {
                         cardId: cardId,
                         payment: undefined,
                       });
+                      const isMigratedToStripe =
+                        getAttributeValue(
+                          this.props.space,
+                          'Bambora Stripe Migration',
+                        ) === 'YES' &&
+                        String(
+                          memberItem.values['Billing Customer Id'] || '',
+                        ).startsWith('cus_');
                       if (
                         getAttributeValue(
                           this.props.space,
                           'Billing Company',
-                        ) === 'Bambora'
+                        ) === 'Bambora' &&
+                        !isMigratedToStripe
                       ) {
                         if (
                           posProfileID !== undefined &&
@@ -2090,12 +2134,15 @@ class PayNow extends Component {
                 </span>
               </span>
               {getAttributeValue(this.props.space, 'Billing Company') ===
-                'Bambora' && this.props.posAutoCreateCardProcessing ? (
+                'Bambora' &&
+              !this.isMigratedToStripe() &&
+              this.props.posAutoCreateCardProcessing ? (
                 <span className="paymentType">
                   <div className="label">Auto Creating Saved Card...</div>
                 </span>
               ) : getAttributeValue(this.props.space, 'Billing Company') ===
                 'Bambora' &&
+              !this.isMigratedToStripe() &&
               this.state.posProfileID !== undefined &&
               this.state.posProfileID !== null &&
               this.state.posProfileID !== '' ? (
@@ -2168,10 +2215,7 @@ class PayNow extends Component {
                           Update Credit Card
                         </label>
                       */}
-                      {(getAttributeValue(this.props.space, 'POS System') ===
-                        'Bambora' ||
-                        getAttributeValue(this.props.space, 'POS System') ===
-                          'Stripe') && (
+                      {(this.isLegacyBambora() || this.isStripeMode()) && (
                         <label htmlFor="useAnotherCreditCard" className="radio">
                           <input
                             id="useAnotherCreditCard"
@@ -2352,8 +2396,9 @@ class PayNow extends Component {
                 <span className="paymentType">
                   <div className="label">Payment Type</div>
                   <div className="radioGroup">
-                    {getAttributeValue(this.props.space, 'Billing Company') ===
-                      'Stripe' &&
+                    {(getAttributeValue(this.props.space, 'Billing Company') ===
+                      'Stripe' ||
+                      this.isMigratedToStripe()) &&
                       this.state.memberItem !== undefined &&
                       this.state.memberItem.values['Billing Customer Id'] !==
                         undefined &&
@@ -2690,15 +2735,14 @@ class PayNow extends Component {
               )}
               {(this.state.payment === 'creditcard' ||
                 this.state.payment === 'updateCreditCard') &&
-              getAttributeValue(this.props.space, 'POS System') ===
-                'Bambora' ? (
+              this.isLegacyBambora() ? (
                 <span className="creditCard" id="bamboraCheckout">
                   {/* Load the myExternalLib.js library. */}
                   <Helmet
                     script={[
                       {
                         src:
-                          'https://libs.na.bambora.com/customcheckout/1/customcheckout.js',
+                          'https://libs.bam.shift4api.net/customcheckout/2/customcheckout.js ',
                       },
                     ]}
                     // Helmet doesn't support `onload` in script objects so we have to hack in our own
@@ -2731,7 +2775,11 @@ class PayNow extends Component {
                 <div />
               )}
               {this.state.payment === 'creditcard' &&
-              getAttributeValue(this.props.space, 'POS System') === 'Stripe' ? (
+              this.isStripeMode() &&
+              getAttributeValue(
+                this.props.space,
+                'POS Stripe Publishable Key',
+              ) ? (
                 <span className="creditCard">
                   <Elements
                     stripe={loadStripe(
@@ -3274,7 +3322,9 @@ class Checkout extends Component {
                               <div className="name">
                                 {product['name'] +
                                   ' ' +
-                                  product['colour'] +
+                                  (product['colour'] !== undefined
+                                    ? product['colour']
+                                    : '') +
                                   ' ' +
                                   product['size']}
                               </div>
@@ -3472,15 +3522,21 @@ class Checkout extends Component {
                                 />
                               </div>
                               <div className="stockItems">
-                                {product.packageStock.map((stock, index) => (
-                                  <div className="stockItem" key={index}>
-                                    <div className="name">{stock['name']}</div>
-                                    <div className="colour">
-                                      {stock['colour']}
+                                {(product.packageStock || []).map(
+                                  (stock, index) => (
+                                    <div className="stockItem" key={index}>
+                                      <div className="name">
+                                        {stock['name']}
+                                      </div>
+                                      <div className="colour">
+                                        {stock['colour']}
+                                      </div>
+                                      <div className="size">
+                                        {stock['size']}
+                                      </div>
                                     </div>
-                                    <div className="size">{stock['size']}</div>
-                                  </div>
-                                ))}
+                                  ),
+                                )}
                               </div>
                             </div>
                           ))}
@@ -3940,7 +3996,7 @@ class ProductEditDisplay extends React.PureComponent {
             />
             <div className="products">
               <div className="label">Product Options</div>
-              {this.props.product.packageStock.map((product, i) => {
+              {(this.props.product.packageStock || []).map((product, i) => {
                 return (
                   <div className="name" key={i}>
                     {product.values['Name']}-{product.values['Colour']}
@@ -4107,7 +4163,7 @@ class ProductDisplay extends React.PureComponent {
             />
             <div className="products">
               <div className="label">Product Options</div>
-              {this.props.product.packageStock.map((product, i) => {
+              {(this.props.product.packageStock || []).map((product, i) => {
                 return (
                   <div className="name" key={i}>
                     {product.values['Name']}-{product.values['Colour']}
@@ -4299,38 +4355,87 @@ export class ProShop extends Component {
       scannedSKU: '',
       productCodeValue: '',
     });
-    var skuValue = '';
 
-    var idx = this.props.posBarcodes.findIndex((item, i) => {
-      return item.values['Barcode'] === data;
-    });
-    if (idx === -1) {
-      // If barcode not found as Barcode, look directyl against the SKU
+    const getVersion = name => {
+      const m = /\bV(\d+)\b/i.exec(name || '');
+      return m ? parseInt(m[1], 10) : 0;
+    };
+
+    const matchingBarcodes = this.props.posBarcodes.filter(
+      item => item.values['Barcode'] === data,
+    );
+
+    var skuValue = '';
+    var barcodeProductName = '';
+
+    if (matchingBarcodes.length === 0) {
       skuValue = data;
     } else {
-      skuValue = this.props.posBarcodes[idx].values['SKU'];
+      const bestBarcode =
+        matchingBarcodes.length === 1
+          ? matchingBarcodes[0]
+          : matchingBarcodes.reduce(
+              (best, item) =>
+                getVersion(item.values['Product Name'] || '') >
+                getVersion((best && best.values['Product Name']) || '')
+                  ? item
+                  : best,
+              matchingBarcodes[0],
+            );
+      skuValue = bestBarcode.values['SKU'];
+      barcodeProductName = bestBarcode.values['Product Name'] || '';
     }
 
     if (skuValue !== '') {
       var productSKUValue = '';
-      idx = this.props.posProducts.findIndex((product, i) => {
-        var matched = false;
-        var sizes = product.values['Sizes'];
-        var productSku =
-          product.values['SKU'] !== null ? product.values['SKU'].trim() : '';
-        sizes.forEach((size, i) => {
-          if (
-            productSku + size === skuValue ||
-            productSku.substr(0, productSku.length - 1) + size === skuValue ||
-            (size === 'ALL' && productSku === skuValue)
-          ) {
-            matched = true;
-            productSKUValue = productSku;
-          }
+      var found = false;
+
+      // Try name match first (case-insensitive; barcode name may be "Name - Colour")
+      if (barcodeProductName) {
+        const target = barcodeProductName.toLowerCase();
+        const nameMatch = this.props.posProducts.find(p => {
+          if (p.values['Status'] !== 'Active') return false;
+          const name = (p.values['Name'] || '').toLowerCase();
+          const colour = (p.values['Colour'] || '').toLowerCase();
+          return (
+            name === target || (colour && name + ' - ' + colour === target)
+          );
         });
-        return matched;
-      });
-      if (idx !== -1) {
+        if (nameMatch) {
+          productSKUValue =
+            nameMatch.values['SKU'] !== null
+              ? nameMatch.values['SKU'].trim()
+              : '';
+          found = true;
+        }
+      }
+
+      // Fallback: SKU matching with version preference
+      if (!found) {
+        let bestVersion = -1;
+        this.props.posProducts.forEach(product => {
+          if (product.values['Status'] !== 'Active') return;
+          const sizes = product.values['Sizes'];
+          const productSku =
+            product.values['SKU'] !== null ? product.values['SKU'].trim() : '';
+          sizes.forEach(size => {
+            if (
+              productSku + size === skuValue ||
+              productSku.substr(0, productSku.length - 1) + size === skuValue ||
+              (size === 'ALL' && productSku === skuValue)
+            ) {
+              const version = getVersion(product.values['Name']);
+              if (version > bestVersion) {
+                bestVersion = version;
+                productSKUValue = productSku;
+                found = true;
+              }
+            }
+          });
+        });
+      }
+
+      if (found) {
         console.log('SKU Found:' + skuValue);
         this.setState({
           scanned: true,
@@ -4354,17 +4459,14 @@ export class ProShop extends Component {
   }
   render() {
     const productSortFn = (a, b) => {
-      if (
-        b.values['Display Order'] === undefined ||
-        a.values['Display Order'] < b.values['Display Order']
-      )
-        return -1;
-      if (
-        a.values['Display Order'] === undefined ||
-        a.values['Display Order'] > b.values['Display Order']
-      )
-        return 1;
-      return 0;
+      const aOrder = a.values['Display Order'];
+      const bOrder = b.values['Display Order'];
+      const aHas = aOrder !== undefined && aOrder !== null && aOrder !== '';
+      const bHas = bOrder !== undefined && bOrder !== null && bOrder !== '';
+      if (aHas && !bHas) return -1;
+      if (!aHas && bHas) return 1;
+      if (!aHas && !bHas) return 0;
+      return Number(aOrder) - Number(bOrder);
     };
     const editProducts = this.state.editProductsSwitch
       ? (() => {
@@ -4650,19 +4752,21 @@ export class ProShop extends Component {
                       posBarcodes={this.props.posBarcodes}
                     />
                   )}
-                  <div
-                    className="addButton"
-                    onClick={e => {
-                      this.setShowAddProductDialog(true);
-                    }}
-                  >
-                    <img src={addIcon} alt="Add" />
-                    <span className="appName">
-                      {this.props.productType === 'Apparel'
-                        ? 'ADD PRODUCT'
-                        : 'ADD ' + this.props.productType.toUpperCase()}
-                    </span>
-                  </div>
+                  {this.state.editProductsSwitch && (
+                    <div
+                      className="addButton"
+                      onClick={e => {
+                        this.setShowAddProductDialog(true);
+                      }}
+                    >
+                      <img src={addIcon} alt="Add" />
+                      <span className="appName">
+                        {this.props.productType === 'Apparel'
+                          ? 'ADD PRODUCT'
+                          : 'ADD ' + this.props.productType.toUpperCase()}
+                      </span>
+                    </div>
+                  )}
                   {this.state.showAddProductDialog && (
                     <AddProductDialogContainer
                       setShowAddProductDialog={this.setShowAddProductDialog}
@@ -5020,7 +5124,7 @@ export const ProShopContainer = compose(
       var products = posCheckout['Checkout Items']['products'];
       products.forEach((product, i) => {
         if (product['productType'] === 'Package') {
-          product.packageStock.forEach((stock, i) => {
+          (product.packageStock || []).forEach((stock, i) => {
             var values = {};
             values['Product ID'] = stock['productID'];
             values['Product Name'] = stock['name'];
@@ -5045,7 +5149,7 @@ export const ProShopContainer = compose(
       });
       products.forEach((product, i) => {
         if (product['productType'] === 'Package') {
-          product.packageStock.forEach((stockProd, i) => {
+          (product.packageStock || []).forEach((stockProd, i) => {
             decrementPOSStock({
               productID: stockProd['productID'],
               size: stockProd['size'],
@@ -5054,15 +5158,19 @@ export const ProShopContainer = compose(
             var prodIdx = posProducts.findIndex(
               prod => prod.id === stockProd['productID'],
             );
-            var stockIdx = posProducts[prodIdx].stock.findIndex(
-              stock =>
-                stock.values['Product ID'] === stockProd['productID'] &&
-                stock.values['Size'] === stockProd['size'],
-            );
-            posProducts[prodIdx].stock[stockIdx].values['Quantity'] =
-              parseInt(
-                posProducts[prodIdx].stock[stockIdx].values['Quantity'],
-              ) - 1;
+            if (prodIdx !== -1) {
+              var stockIdx = posProducts[prodIdx].stock.findIndex(
+                stock =>
+                  stock.values['Product ID'] === stockProd['productID'] &&
+                  stock.values['Size'] === stockProd['size'],
+              );
+              if (stockIdx !== -1) {
+                posProducts[prodIdx].stock[stockIdx].values['Quantity'] =
+                  parseInt(
+                    posProducts[prodIdx].stock[stockIdx].values['Quantity'],
+                  ) - 1;
+              }
+            }
           });
         } else if (product['productType'] === 'Service') {
         } else {
@@ -5075,17 +5183,22 @@ export const ProShopContainer = compose(
           var prodIdx = posProducts.findIndex(
             prod => prod.id === product['productID'],
           );
-          var stockIdx = posProducts[prodIdx].stock.findIndex(
-            stock =>
-              stock.values['Product ID'] === product['productID'] &&
-              stock.values['Size'] ===
-                (product['productType'] === 'Concession'
-                  ? 'ALL'
-                  : product['size']),
-          );
-          posProducts[prodIdx].stock[stockIdx].values['Quantity'] =
-            parseInt(posProducts[prodIdx].stock[stockIdx].values['Quantity']) -
-            parseInt(product['quantity']);
+          if (prodIdx !== -1) {
+            var stockIdx = posProducts[prodIdx].stock.findIndex(
+              stock =>
+                stock.values['Product ID'] === product['productID'] &&
+                stock.values['Size'] ===
+                  (product['productType'] === 'Concession'
+                    ? 'ALL'
+                    : product['size']),
+            );
+            if (stockIdx !== -1) {
+              posProducts[prodIdx].stock[stockIdx].values['Quantity'] =
+                parseInt(
+                  posProducts[prodIdx].stock[stockIdx].values['Quantity'],
+                ) - parseInt(product['quantity']);
+            }
+          }
         }
       });
       posCheckout = {
@@ -5115,7 +5228,8 @@ export const ProShopContainer = compose(
           colour: stock.values['Colour'],
           sku: stock.values['SKU'],
           price:
-            product.values['Discount'] !== null ||
+            product.values['Discount'] !== null &&
+            product.values['Discount'] !== undefined &&
             product.values['Discount'] === ''
               ? product.values['Discount']
               : product.values['Price'],
@@ -5353,6 +5467,10 @@ export const ProShopContainer = compose(
           bamboraCutoverDate: getAttributeValue(
             this.props.space,
             'Bambora Cutoff Date',
+          ),
+          stripeCutoverDate: getAttributeValue(
+            this.props.space,
+            'Stripe Cutover Date',
           ),
           useSubAccount:
             getAttributeValue(this.props.space, 'PaySmart SubAccount') === 'YES'

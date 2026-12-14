@@ -2,7 +2,6 @@ import React, { Component } from 'react';
 import ReactDOM from 'react-dom';
 import $ from 'jquery';
 import moment from 'moment';
-import ReactSpinner from 'react16-spinjs';
 import 'bootstrap/scss/bootstrap.scss';
 import _ from 'lodash';
 import 'react-tabulator/lib/styles.css'; // default theme
@@ -23,7 +22,6 @@ import MomentLocaleUtils, {
 } from 'react-day-picker/moment';
 import { getLocalePreference } from '../Member/MemberUtils';
 import { I18n } from '@kineticdata/react';
-import { translate } from '../../lib/translate';
 import { Utils } from 'common';
 
 export const contact_date_format = 'YYYY-MM-DD HH:mm';
@@ -36,19 +34,6 @@ const member_activities_url =
 const journey_events_url =
   'app/api/v1/datastore/forms/journey-event/submissions?include=details,values&index=values[Record ID]&limit=1000';
 const no_data_placeholder = 'No records found';
-
-// Roughly what the page chrome above the grid occupies -- heading, the app
-// header and the report's own controls. Subtracted from the window so the
-// grid fills what is left instead of sitting in a fixed 450px box.
-const GRID_CHROME_ALLOWANCE = 300;
-const MIN_GRID_HEIGHT = 240;
-
-const fitGridHeight = () =>
-  Math.max(
-    MIN_GRID_HEIGHT,
-    (typeof window !== 'undefined' ? window.innerHeight : 800) -
-      GRID_CHROME_ALLOWANCE,
-  );
 
 const OpenMemberCellButton = ({ cell, onSelect, label }) => {
   const rowData = cell.getData(); // access full row data
@@ -133,18 +118,6 @@ const ExpandCellButton = ({ cell, onSelect, label }) => {
   );
 };
 
-// One expander for a person's whole history. Opens notes, events and all
-// four message tables in a single panel beneath the row, instead of six
-// cells each needing its own click.
-const ExpandAllActivityButton = ({ cell }) => (
-  <button
-    className="grid-cell-expand show-sub-grid btn btn-xs"
-    onClick={() => compThis.handleAllActivityClick(compThis, cell)}
-  >
-    Show
-  </button>
-);
-
 export class MemberActivityReport extends Component {
   constructor(props) {
     super(props);
@@ -170,20 +143,19 @@ export class MemberActivityReport extends Component {
       });
     }
 
+    const dateSorter = function(a, b, aRow, bRow, column, dir) {
+      const fmt = moment.localeData().longDateFormat('L');
+      const ma = moment(a, fmt);
+      const mb = moment(b, fmt);
+      if (dir === 'asc') return mb.isAfter(ma) ? 1 : -1;
+      return ma.isAfter(mb) ? -1 : 1;
+    };
+
     this.allColumns = [
       {
         title: 'Last Modified Date',
         field: 'lastModifiedDate',
-        sorter: function(a, b, aRow, bRow, column, dir, sorterParams) {
-          a = moment(a);
-          b = moment(b);
-          if (dir === 'asc') {
-            return b.isAfter(a) ? 1 : -1;
-          } else if (dir === 'desc') {
-            return a.isAfter(b) ? -1 : 1;
-          }
-          return 0;
-        },
+        sorter: dateSorter,
       },
       {
         title: 'Name',
@@ -191,26 +163,25 @@ export class MemberActivityReport extends Component {
         tooltip: true,
         bottomCalc: 'count',
         formatter: reactFormatter(<OpenMemberCellButton />),
-        // A search box under the heading. This is a HEADER filter, which
-        // Tabulator keeps separate from the programmatic setFilter/clearFilter
-        // calls the report's own filter panel makes -- so typing a name here
-        // stacks with those filters and survives them being changed, and
-        // nothing has to be rebuilt to apply it.
-        headerFilter: 'input',
-        headerFilterPlaceholder: 'Search name',
       },
       { title: 'First Name', field: 'firstname' },
       { title: 'Last Name', field: 'lastname' },
       { title: 'Gender', field: 'gender' },
       { title: 'Status', field: 'status' },
+      {
+        title: 'Status Date',
+        field: 'statusDate',
+        dataType: 'date',
+        sorter: dateSorter,
+      },
       { title: 'Email', field: 'email', tooltip: true },
       { title: 'Additional Email', field: 'additionalEmail', tooltip: true },
       { title: 'Phone', field: 'phone', tooltip: true },
       { title: 'Additional Phone', field: 'additionalPhone', tooltip: true },
       { title: 'Address', field: 'address', tooltip: true },
-      { title: translate('Suburb'), field: 'suburb', tooltip: true },
+      { title: K.translate('Suburb'), field: 'suburb', tooltip: true },
       { title: 'State', field: 'state' },
-      { title: translate('Postcode'), field: 'postcode' },
+      { title: K.translate('Postcode'), field: 'postcode' },
       { title: 'Age (Years)', field: 'age' },
       { title: 'DOB (Year)', field: 'year' },
       { title: 'DOB', field: 'dob' },
@@ -235,13 +206,35 @@ export class MemberActivityReport extends Component {
       { title: 'Additional Program 1', field: 'additionalProgram1' },
       { title: 'Additional Program 2', field: 'additionalProgram2' },
       { title: 'Max Weekly Classes', field: 'maxWeeklyClasses' },
-      { title: 'Date Joined', field: 'dateJoined' },
+      { title: 'Restricted Training Days', field: 'restrictedTrainingDays' },
+      { title: 'Date Joined', field: 'dateJoined', sorter: dateSorter },
       { title: 'Days Since Joined', field: 'daysSinceJoined' },
-      { title: 'Last Attendance Date', field: 'lastAttendanceDate' },
-      { title: 'Last Payment Date', field: 'lastPaymentDate' },
-      { title: 'Cash Term Start Date', field: 'cashStartDate' },
-      { title: 'Cash Term End Date', field: 'cashEndDate' },
-      { title: 'Waiver Complete Date', field: 'waiverCompleteDate' },
+      {
+        title: 'Last Attendance Date',
+        field: 'lastAttendanceDate',
+        sorter: dateSorter,
+      },
+      {
+        title: 'Last Promotion Date',
+        field: 'lastPromotionDate',
+        sorter: dateSorter,
+      },
+      {
+        title: 'Last Payment Date',
+        field: 'lastPaymentDate',
+        sorter: dateSorter,
+      },
+      {
+        title: 'Cash Term Start Date',
+        field: 'cashStartDate',
+        sorter: dateSorter,
+      },
+      { title: 'Cash Term End Date', field: 'cashEndDate', sorter: dateSorter },
+      {
+        title: 'Waiver Complete Date',
+        field: 'waiverCompleteDate',
+        sorter: dateSorter,
+      },
       { title: 'Billing User', field: 'billingUser' },
       { title: 'Lead Source', field: 'leadSource' },
       { title: 'Biller Migrated', field: 'billerMigrated' },
@@ -285,17 +278,6 @@ export class MemberActivityReport extends Component {
       { title: 'Payment Type', field: 'paymentType' },
       { title: 'Family Members', field: 'familyMembers' },
       { title: 'Fee Program', field: 'feeProgram' },
-      {
-        title: 'All Activity',
-        field: 'allActivity',
-        formatter: reactFormatter(<ExpandAllActivityButton />),
-        headerSort: false,
-        // Carries no data of its own, so it has no place in a CSV export.
-        download: false,
-        // Shown by the "Group activity" option in the header.
-        visible: false,
-        width: 90,
-      },
       {
         title: 'Notes',
         field: 'history',
@@ -382,8 +364,8 @@ export class MemberActivityReport extends Component {
       { label: 'Phone', value: 'phone' },
       { label: 'Additional Phone', value: 'additionalPhone' },
       { label: 'Address', value: 'address' },
-      { label: translate('Suburb'), value: 'suburb' },
-      { label: translate('Postcode'), value: 'postcode' },
+      { label: K.translate('Suburb'), value: 'suburb' },
+      { label: K.translate('Postcode'), value: 'postcode' },
       { label: 'State', value: 'state' },
       { label: 'Age (Years)', value: 'age' },
       { label: 'DOB (Year)', value: 'year' },
@@ -404,9 +386,12 @@ export class MemberActivityReport extends Component {
       { label: 'Additional Program 1', value: 'additionalProgram1' },
       { label: 'Additional Program 2', value: 'additionalProgram2' },
       { label: 'Max Weekly Classes', value: 'maxWeeklyClasses' },
+      { label: 'Restricted Training Days', value: 'restrictedTrainingDays' },
       { label: 'Date Joined', value: 'dateJoined' },
+      { label: 'Status Date', value: 'statusDate' },
       { label: 'Days Since Joined', value: 'daysSinceJoined' },
       { label: 'Last Attendance Date', value: 'lastAttendanceDate' },
+      { label: 'Last Promotion Date', value: 'lastPromotionDate' },
       { label: 'Last Payment Date', value: 'lastPaymentDate' },
       { label: 'Cash Term Start Date', value: 'cashStartDate' },
       { label: 'Cash Term End Date', value: 'cashEndDate' },
@@ -454,55 +439,61 @@ export class MemberActivityReport extends Component {
       {
         label: 'Member Columns',
         options: [
-          { label: 'Name', value: 'name' },
-          { label: 'First Name', value: 'firstname' },
-          { label: 'Last Name', value: 'lastname' },
-          { label: 'Gender', value: 'gender' },
-          { label: 'Status', value: 'status' },
-          { label: 'Email', value: 'email' },
-          { label: 'Additional Email', value: 'additionalEmail' },
-          { label: 'Phone', value: 'phone' },
-          { label: 'Additional Phone', value: 'additionalPhone' },
-          { label: 'Address', value: 'address' },
-          { label: translate('Suburb'), value: 'suburb' },
-          { label: 'State', value: 'state' },
-          { label: translate('Postcode'), value: 'postcode' },
-          { label: 'Age (Years)', value: 'age' },
-          { label: 'DOB (Year)', value: 'year' },
-          { label: 'DOB', value: 'dob' },
-          { label: 'Member Type', value: 'memberType' },
-          { label: 'Program', value: 'program' },
-          { label: 'Fee Program', value: 'feeProgram' },
           { label: 'Account Created', value: 'accountCreated' },
-          { label: 'Opt-Out', value: 'optout' },
+          { label: 'Additional Email', value: 'additionalEmail' },
+          { label: 'Additional Phone', value: 'additionalPhone' },
+          { label: 'Additional Program 1', value: 'additionalProgram1' },
+          { label: 'Additional Program 2', value: 'additionalProgram2' },
+          { label: 'Address', value: 'address' },
+          { label: 'Age (Years)', value: 'age' },
           { label: 'Barcode', value: 'barcode' },
           { label: 'Belt', value: 'belt' },
           { label: 'Belt Size', value: 'beltSize' },
-          { label: 'Parent or Guardian', value: 'parentOrGuardian' },
           { label: 'Billing Parent', value: 'billingParent' },
+          { label: 'Cash Term End Date', value: 'cashEndDate' },
+          { label: 'Cash Term Start Date', value: 'cashStartDate' },
+          { label: 'Date Joined', value: 'dateJoined' },
+          { label: 'Days Since Joined', value: 'daysSinceJoined' },
+          { label: 'DOB', value: 'dob' },
+          { label: 'DOB (Year)', value: 'year' },
+          { label: 'Email', value: 'email' },
+          { label: 'Emails Received', value: 'emailsReceived' },
+          { label: 'Emails Sent', value: 'emailsSent' },
           { label: 'Emergency Contact Name', value: 'emergencyContactName' },
           { label: 'Emergency Contact Phone', value: 'emergencyContactPhone' },
           {
             label: 'Emergency Contact Relationship',
             value: 'emergencyContactRelationship',
           },
-          { label: 'Medical Allergies', value: 'medicalAllergies' },
-          { label: 'Additional Program 1', value: 'additionalProgram1' },
-          { label: 'Additional Program 2', value: 'additionalProgram2' },
-          { label: 'Max Weekly Classes', value: 'maxWeeklyClasses' },
-          { label: 'Lead Source', value: 'leadSource' },
-          { label: 'Notes', value: 'history' },
           { label: 'Events', value: 'events' },
-          { label: 'Emails Sent', value: 'emailsSent' },
-          { label: 'Emails Received', value: 'emailsReceived' },
-          { label: 'SMS Sent', value: 'smsSent' },
-          { label: 'SMS Received', value: 'smsReceived' },
+          { label: 'Fee Program', value: 'feeProgram' },
+          { label: 'First Name', value: 'firstname' },
+          { label: 'Gender', value: 'gender' },
           { label: 'Last Attendance Date', value: 'lastAttendanceDate' },
-          { label: 'Date Joined', value: 'dateJoined' },
-          { label: 'Days Since Joined', value: 'daysSinceJoined' },
+          { label: 'Last Name', value: 'lastname' },
           { label: 'Last Payment Date', value: 'lastPaymentDate' },
-          { label: 'Cash Term Start Date', value: 'cashStartDate' },
-          { label: 'Cash Term End Date', value: 'cashEndDate' },
+          { label: 'Last Promotion Date', value: 'lastPromotionDate' },
+          { label: 'Lead Source', value: 'leadSource' },
+          { label: 'Max Weekly Classes', value: 'maxWeeklyClasses' },
+          {
+            label: 'Restricted Training Days',
+            value: 'restrictedTrainingDays',
+          },
+          { label: 'Medical Allergies', value: 'medicalAllergies' },
+          { label: 'Member Type', value: 'memberType' },
+          { label: 'Name', value: 'name' },
+          { label: 'Notes', value: 'history' },
+          { label: 'Opt-Out', value: 'optout' },
+          { label: 'Parent or Guardian', value: 'parentOrGuardian' },
+          { label: 'Phone', value: 'phone' },
+          { label: K.translate('Postcode'), value: 'postcode' },
+          { label: 'Program', value: 'program' },
+          { label: 'SMS Received', value: 'smsReceived' },
+          { label: 'SMS Sent', value: 'smsSent' },
+          { label: 'State', value: 'state' },
+          { label: 'Status', value: 'status' },
+          { label: 'Status Date', value: 'statusDate' },
+          { label: K.translate('Suburb'), value: 'suburb' },
           { label: 'Waiver Complete Date', value: 'waiverCompleteDate' },
         ],
       },
@@ -511,27 +502,27 @@ export class MemberActivityReport extends Component {
       this.columnsToHide.push({
         label: 'Billing Columns',
         options: [
-          { label: 'Billing User', value: 'billingUser' },
-          { label: 'Biller Migrated', value: 'billerMigrated' },
-          { label: 'Biller ID', value: 'billerId' },
-          { label: 'Customer Id', value: 'customerId' },
           { label: 'Archive Billing Id', value: 'archiveBillingId' },
           {
             label: 'Archive Billing Reference',
             value: 'archiveBillingReference',
           },
-          { label: 'Non Paying', value: 'nonPaying' },
-          { label: 'Send Payment Receipt', value: 'sendPaymentReceipt' },
-          { label: 'Last Payment Date', value: 'lastPaymentDate' },
-          { label: 'Cash Term Start Date', value: 'cashStartDate' },
-          { label: 'Cash Term End Date', value: 'cashEndDate' },
-          { label: 'Waiver Complete Date', value: 'waiverCompleteDate' },
-          { label: 'Cost', value: 'cost' },
-          { label: 'Fee', value: 'fee' },
           { label: 'Average', value: 'average' },
+          { label: 'Biller ID', value: 'billerId' },
+          { label: 'Biller Migrated', value: 'billerMigrated' },
+          { label: 'Billing User', value: 'billingUser' },
+          { label: 'Cash Term End Date', value: 'cashEndDate' },
+          { label: 'Cash Term Start Date', value: 'cashStartDate' },
+          { label: 'Cost', value: 'cost' },
+          { label: 'Customer Id', value: 'customerId' },
+          { label: 'Family Members', value: 'familyMembers' },
+          { label: 'Fee', value: 'fee' },
+          { label: 'Last Payment Date', value: 'lastPaymentDate' },
+          { label: 'Non Paying', value: 'nonPaying' },
           { label: 'Payment Period', value: 'paymentPeriod' },
           { label: 'Payment Type', value: 'paymentType' },
-          { label: 'Family Members', value: 'familyMembers' },
+          { label: 'Send Payment Receipt', value: 'sendPaymentReceipt' },
+          { label: 'Waiver Complete Date', value: 'waiverCompleteDate' },
         ],
       });
       if (getAttributeValue(this.props.space, 'Member TAX ID') === 'YES') {
@@ -574,9 +565,9 @@ export class MemberActivityReport extends Component {
       { label: 'Phone', value: 'phone' },
       { label: 'Additional Phone', value: 'additionalPhone' },
       { label: 'Address', value: 'address' },
-      { label: translate('Suburb'), value: 'suburb' },
+      { label: K.translate('Suburb'), value: 'suburb' },
       { label: 'State', value: 'state' },
-      { label: translate('Postcode'), value: 'postcode' },
+      { label: K.translate('Postcode'), value: 'postcode' },
       { label: 'Age (Years)', value: 'age' },
       { label: 'DOB (Year)', value: 'year' },
       { label: 'DOB', value: 'dob' },
@@ -597,6 +588,7 @@ export class MemberActivityReport extends Component {
       { label: 'Additional Program 1', value: 'additionalProgram1' },
       { label: 'Additional Program 2', value: 'additionalProgram2' },
       { label: 'Max Weekly Classes', value: 'maxWeeklyClasses' },
+      { label: 'Restricted Training Days', value: 'restrictedTrainingDays' },
       { label: 'Lead Source', value: 'leadSource' },
       { label: 'Billing User', value: 'billingUser' },
       { label: 'Biller Migrated', value: 'billerMigrated' },
@@ -689,10 +681,7 @@ export class MemberActivityReport extends Component {
 
     this.state = {
       columns: columns,
-      groupActivity: false,
       filterColumns: this.filterColumns,
-      gridHeight: fitGridHeight(),
-      showControls: false,
       filters: [],
       selectedFilterValueOptions: [],
       selectedColumns: this.selectedColumns,
@@ -706,6 +695,12 @@ export class MemberActivityReport extends Component {
       filterEndDate: undefined,
       memberNotesLoaded: false,
     };
+  }
+
+  componentDidMount() {
+    if (!this.props.memberNotesLoaded) {
+      this.loadMemberNotes();
+    }
   }
 
   UNSAFE_componentWillReceiveProps(nextProps) {
@@ -750,68 +745,6 @@ export class MemberActivityReport extends Component {
     return cost.toFixed(2);
   };
 
-  componentDidMount() {
-    window.addEventListener('resize', this.handleWindowResize);
-  }
-
-  componentWillUnmount() {
-    window.removeEventListener('resize', this.handleWindowResize);
-    if (this.gridResizeObserver) {
-      this.gridResizeObserver.disconnect();
-      this.gridResizeObserver = null;
-    }
-  }
-
-  handleWindowResize = () => {
-    // A height the user dragged to is theirs to keep -- resizing the window
-    // should not throw it away.
-    if (this.gridHeightIsManual) {
-      return;
-    }
-    this.setState({ gridHeight: fitGridHeight() });
-  };
-
-  /**
-   * Watches the resizable wrapper.
-   *
-   * Dragging the handle changes the wrapper, not the table inside it:
-   * Tabulator recalculates on WINDOW resize only, so without a redraw the
-   * extra space stays blank. Attached through the ref rather than on mount,
-   * so it survives the grid being conditionally rendered.
-   */
-  attachGridWrapper = element => {
-    if (this.gridResizeObserver) {
-      this.gridResizeObserver.disconnect();
-      this.gridResizeObserver = null;
-    }
-    if (!element || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-
-    this.gridResizeObserver = new ResizeObserver(entries => {
-      const observed = Math.round(entries[0].contentRect.height);
-      // A size we did not ask for means the drag handle was used.
-      if (Math.abs(observed - (this.state.gridHeight || 0)) > 2) {
-        this.gridHeightIsManual = true;
-      }
-      // rAF so a drag redraws once per frame rather than per pixel.
-      window.cancelAnimationFrame(this.gridRedrawFrame);
-      this.gridRedrawFrame = window.requestAnimationFrame(() => {
-        const grid =
-          this.memberActivityGridref && this.memberActivityGridref.current;
-        try {
-          if (grid && grid.redraw) {
-            grid.redraw(true);
-          }
-        } catch (e) {
-          // Redrawing a table that is being torn down is not worth throwing
-          // over -- the grid is going away regardless.
-        }
-      });
-    });
-    this.gridResizeObserver.observe(element);
-  };
-
   getTablePreferences = reportPreferences => {
     let obj = null;
     let hiddenCols = [];
@@ -849,8 +782,10 @@ export class MemberActivityReport extends Component {
         filterColumn === 'createdDate' ||
         filterColumn === 'lastModifiedDate' ||
         filterColumn === 'dateJoined' ||
+        filterColumn === 'statusDate' ||
         filterColumn === 'lastPaymentDate' ||
         filterColumn === 'lastAttendanceDate' ||
+        filterColumn === 'lastPromotionDate' ||
         filterColumn === 'cashStartDate' ||
         filterColumn === 'cashEndDate' ||
         filterColumn === 'waiverCompleteDate'
@@ -876,8 +811,10 @@ export class MemberActivityReport extends Component {
         filterColumn === 'createdDate' ||
         filterColumn === 'lastModifiedDate' ||
         filterColumn === 'dateJoined' ||
+        filterColumn === 'statusDate' ||
         filterColumn === 'lastPaymentDate' ||
         filterColumn === 'lastAttendanceDate' ||
+        filterColumn === 'lastPromotionDate' ||
         filterColumn === 'cashStartDate' ||
         filterColumn === 'cashEndDate' ||
         filterColumn === 'waiverCompleteDate'
@@ -926,8 +863,10 @@ export class MemberActivityReport extends Component {
       filterColumn !== 'createdDate' &&
       filterColumn !== 'lastModifiedDate' &&
       filterColumn !== 'dateJoined' &&
+      filterColumn !== 'statusDate' &&
       filterColumn !== 'lastPaymentDate' &&
       filterColumn !== 'lastAttendanceDate' &&
+      filterColumn !== 'lastPromotionDate' &&
       filterColumn !== 'cashStartDate' &&
       filterColumn !== 'cashEndDate' &&
       filterColumn !== 'waiverCompleteDate'
@@ -952,6 +891,7 @@ export class MemberActivityReport extends Component {
       filterColumn === 'dateJoined' ||
       filterColumn === 'lastPaymentDate' ||
       filterColumn === 'lastAttendanceDate' ||
+      filterColumn === 'lastPromotionDate' ||
       filterColumn === 'cashStartDate' ||
       filterColumn === 'cashEndDate' ||
       filterColumn === 'waiverCompleteDate'
@@ -1082,7 +1022,17 @@ export class MemberActivityReport extends Component {
   }
 
   includesFilter = (data, params) => {
-    let result = params.includes.some(value => value === data[params.field]);
+    let result = params.includes.some(value => {
+      const fieldVal = data[params.field];
+      if (value === fieldVal) return true;
+      if (typeof fieldVal === 'string') {
+        return fieldVal
+          .split(',')
+          .map(v => v.trim())
+          .includes(value);
+      }
+      return false;
+    });
     return result;
   };
 
@@ -1109,8 +1059,10 @@ export class MemberActivityReport extends Component {
       !event.target.value === 'createdDate' &&
       !event.target.value === 'lastModifiedDate' &&
       !event.target.value === 'dateJoined' &&
+      !event.target.value === 'statusDate' &&
       !event.target.value === 'lastPaymentDate' &&
       !event.target.value === 'lastAttendanceDate' &&
+      !event.target.value === 'lastPromotionDate' &&
       !event.target.value === 'cashStartDate' &&
       !event.target.value === 'cashEndDate' &&
       !event.target.value === 'waiverCompleteDate'
@@ -1127,8 +1079,10 @@ export class MemberActivityReport extends Component {
       event.target.value === 'createdDate' ||
       event.target.value === 'lastModifiedDate' ||
       event.target.value === 'dateJoined' ||
+      event.target.value === 'statusDate' ||
       event.target.value === 'lastPaymentDate' ||
       event.target.value === 'lastAttendanceDate' ||
+      event.target.value === 'lastPromotionDate' ||
       event.target.value === 'cashStartDate' ||
       event.target.value === 'cashEndDate' ||
       event.target.value === 'waiverCompleteDate'
@@ -1223,6 +1177,31 @@ export class MemberActivityReport extends Component {
         filter.filterValue = JSON.parse(filter.filterValue);
       }
     });
+
+    // Restore filterIds so remove-filter works for loaded preferences
+    filters.forEach(filter => {
+      if (!filter.filterId) return;
+      if (filter.filterType === 'Date Range') {
+        const match = /startDate:([^,]+),\s*endDate:([^\]]+)/.exec(
+          filter.filterValue,
+        );
+        if (match) {
+          this.filterIds[filter.filterId] = {
+            field: filter.filterColumn,
+            startDate: match[1].trim(),
+            endDate: match[2].trim(),
+          };
+        }
+      } else if (filter.filterType === 'includes') {
+        this.filterIds[filter.filterId] = {
+          field: filter.filterColumn,
+          includes: Array.isArray(filter.filterValue)
+            ? filter.filterValue
+            : JSON.parse(filter.filterValue),
+        };
+      }
+    });
+
     var filterColumns = this.filterColumns.filter(
       column =>
         !preference['Hidden Columns'].some(elm => elm.value === column.value),
@@ -1258,12 +1237,26 @@ export class MemberActivityReport extends Component {
       filters.forEach((filter, index) => {
         if (filter.filterType === 'includes') {
           compThis.memberActivityGridref.current.addFilter(
-            this.includesFilter,
+            compThis.includesFilter,
             {
               field: filter.filterColumn,
               includes: filter.filterValue,
             },
           );
+        } else if (filter.filterType === 'Date Range') {
+          const match = /startDate:([^,]+),\s*endDate:([^\]]+)/.exec(
+            filter.filterValue,
+          );
+          if (match) {
+            compThis.memberActivityGridref.current.addFilter(
+              compThis.dateRangeFilter,
+              {
+                field: filter.filterColumn,
+                startDate: match[1].trim(),
+                endDate: match[2].trim(),
+              },
+            );
+          }
         } else {
           compThis.memberActivityGridref.current.addFilter(
             filter.filterColumn,
@@ -1323,32 +1316,31 @@ export class MemberActivityReport extends Component {
     return '0';
   }
 
-  /**
-   * The fee program a member is on: from their own Family Fee Details, or
-   * failing that from their billing parent's.
-   *
-   * Takes the id map and parsed-details cache that getGridData builds once,
-   * rather than the raw member list. Done per member, a scan of that list and
-   * a fresh JSON parse of the parent's details made the whole report
-   * quadratic in the size of the school -- millions of comparisons for a
-   * roster of a couple of thousand.
-   */
-  getFeeProgram(member, membersById, feeDetailsFor) {
-    const own = feeDetailsFor(member);
-    for (let i = 0; i < own.length; i++) {
-      if (own[i]['id'] === member.id) {
-        return own[i]['feeProgram'];
+  getFeeProgram(members, member) {
+    if (
+      member.values['Family Fee Details'] !== null &&
+      member.values['Family Fee Details'] !== undefined
+    ) {
+      let json = getJson(member.values['Family Fee Details']);
+      for (var i = 0; i < json.length; i++) {
+        if (json[i]['id'] === member.id) {
+          return json[i]['feeProgram'];
+        }
       }
     }
 
-    const parentId = member.values['Billing Parent Member'];
-    if (parentId !== null && parentId !== undefined) {
-      const parent = membersById.get(parentId);
-      if (parent) {
-        const theirs = feeDetailsFor(parent);
-        for (let i = 0; i < theirs.length; i++) {
-          if (theirs[i]['id'] === member.id) {
-            return theirs[i]['feeProgram'];
+    if (
+      member.values['Billing Parent Member'] !== null &&
+      member.values['Billing Parent Member'] !== undefined
+    ) {
+      let parent = members.findIndex(mem => {
+        return mem.id === member.values['Billing Parent Member'];
+      });
+      if (parent !== -1) {
+        let json = getJson(members[parent].values['Family Fee Details']);
+        for (var i = 0; i < json.length; i++) {
+          if (json[i]['id'] === member.id) {
+            return json[i]['feeProgram'];
           }
         }
       }
@@ -1407,23 +1399,6 @@ export class MemberActivityReport extends Component {
       emailsReceived = 0,
       smsSent = 0,
       smsReceived = 0;
-
-    // Built once, used by every row below. Each row used to scan the whole
-    // list for its billing parent -- twice -- and re-parse that parent's fee
-    // JSON, so the cost grew with the square of the roster. A map and a
-    // parse cache make it a single pass.
-    const membersById = new Map(members.map(m => [m.id, m]));
-    const feeDetailsCache = new Map();
-    const feeDetailsFor = m => {
-      if (!feeDetailsCache.has(m.id)) {
-        feeDetailsCache.set(
-          m.id,
-          getJson(m.values['Family Fee Details']) || [],
-        );
-      }
-      return feeDetailsCache.get(m.id);
-    };
-
     members.forEach(member => {
       memberActivityData.push({
         id: member['id'],
@@ -1447,14 +1422,14 @@ export class MemberActivityReport extends Component {
         dob: moment(member.values['DOB']).format('L'),
         memberType: member.values['Member Type'],
         program: member.values['Ranking Program'],
-        feeProgram: this.getFeeProgram(member, membersById, feeDetailsFor),
+        feeProgram: this.getFeeProgram(members, member),
         belt: member.values['Ranking Belt'],
         beltSize: member.values['Belt Size'],
         parentOrGuardian: member.values['Parent or Guardian'],
         billingParent: (() => {
           const parentId = member.values['Billing Parent Member'];
           if (!parentId || parentId === member.id) return '';
-          const parent = membersById.get(parentId);
+          const parent = members.find(m => m.id === parentId);
           return parent
             ? (parent.values['Last Name'] || '') +
                 ' ' +
@@ -1473,11 +1448,36 @@ export class MemberActivityReport extends Component {
         additionalProgram1: member.values['Additional Program 1'],
         additionalProgram2: member.values['Additional Program 2'],
         maxWeeklyClasses: member.values['Max Weekly Classes'],
+        restrictedTrainingDays: Array.isArray(
+          member.values['Restricted Training Days'],
+        )
+          ? member.values['Restricted Training Days'].join(', ')
+          : member.values['Restricted Training Days'] || '',
         leadSource: member.values['Lead Source'],
         dateJoined:
           member.values['Date Joined'] !== undefined
             ? moment(member.values['Date Joined']).format('L')
             : '',
+        statusDate: (() => {
+          const history = getJson(member.values['Status History']);
+          if (Array.isArray(history) && history.length > 0) {
+            const dateFormats = [
+              'ddd MMM DD YYYY HH:mm:ss [GMT]ZZ',
+              'dd MMM DD YYYY hh:mm:ss Z',
+              'YYYY-MM-DD hh:mm:ss Z',
+            ];
+            const sorted = [...history].sort((a, b) => {
+              const da = moment(a.date, dateFormats);
+              const db = moment(b.date, dateFormats);
+              return db.valueOf() - da.valueOf();
+            });
+            const latest = moment(sorted[0].date, dateFormats);
+            if (latest.isValid()) return latest.format('L');
+          }
+          return member.values['Date Joined']
+            ? moment(member.values['Date Joined']).format('L')
+            : '';
+        })(),
         daysSinceJoined:
           member.values['Date Joined'] !== undefined
             ? Math.round(
@@ -1489,6 +1489,10 @@ export class MemberActivityReport extends Component {
         lastAttendanceDate:
           member.values['Last Attendance Date'] !== undefined
             ? moment(member.values['Last Attendance Date']).format('L')
+            : '',
+        lastPromotionDate:
+          member.values['Last Promotion'] !== undefined
+            ? moment(member.values['Last Promotion']).format('L')
             : '',
         lastPaymentDate: this.getLastPaymentDate(member),
         cashStartDate:
@@ -1542,7 +1546,7 @@ export class MemberActivityReport extends Component {
             : '',
         paymentPeriod:
           member.values['Billing User'] === 'YES'
-            ? translate(member.values['Billing Payment Period'])
+            ? K.translate(member.values['Billing Payment Period'])
             : '',
         paymentType:
           member.values['Billing User'] === 'YES'
@@ -1731,157 +1735,6 @@ export class MemberActivityReport extends Component {
       $(btnElement).text('Hide');
       //that.setState({isGridLoading: false});
     }
-  };
-
-  /**
-   * Shows or hides the "All Activity" column. Both the live table and the
-   * column definition are updated: the definition is what the table is
-   * rebuilt from whenever its data changes, so updating only the live table
-   * would lose the setting on the next rebuild.
-   */
-  toggleGroupActivity = () => {
-    const groupActivity = !this.state.groupActivity;
-    const grid =
-      this.memberActivityGridref && this.memberActivityGridref.current;
-    if (grid) {
-      if (groupActivity) {
-        grid.showColumn('allActivity');
-      } else {
-        grid.hideColumn('allActivity');
-      }
-    }
-    this.setState(state => ({
-      groupActivity,
-      columns: state.columns.map(
-        column =>
-          column.field === 'allActivity'
-            ? { ...column, visible: groupActivity }
-            : column,
-      ),
-    }));
-  };
-
-  /**
-   * Opens every activity type for one member in a single panel beneath the
-   * row -- notes, events, and the four message tables -- so a person's whole
-   * history is one click rather than six. Reuses the same fetches and column
-   * definitions as the individual expanders, and follows their rules: one
-   * panel per row, and opening this closes any of theirs.
-   */
-  handleAllActivityClick = (that, cell) => {
-    const cellElement = cell.getElement();
-    const row = cell.getRow();
-    const rowEl = row.getElement();
-    const button = $(cellElement).find('.grid-cell-expand');
-
-    if ($(rowEl).find('.report-activity-group').length > 0) {
-      $(rowEl)
-        .find('.report-activity-group')
-        .remove();
-      button
-        .removeClass('hide-sub-grid')
-        .addClass('show-sub-grid')
-        .text('Show');
-      $(cellElement).css('background-color', 'white');
-      return;
-    }
-
-    // Close whatever else is open on this row, resetting its button the same
-    // way the single-type handlers reset each other.
-    $(rowEl)
-      .find('.report-sub-table')
-      .remove();
-    row.getCells().forEach(other => {
-      const el = other.getElement();
-      $(el).css('background-color', 'white');
-      $(el)
-        .find('.hide-sub-grid')
-        .removeClass('hide-sub-grid')
-        .addClass('show-sub-grid')
-        .text('Show');
-      $(el)
-        .find('.rt-expander.opened')
-        .removeClass('opened')
-        .addClass('closed');
-    });
-
-    const memberId = row.getData()['id'];
-    const holder = document.createElement('div');
-    $(holder).addClass('report-sub-table report-activity-group');
-
-    // A titled section per activity type, returned as the element to render
-    // that type's table into.
-    const section = title => {
-      const wrap = document.createElement('div');
-      $(wrap).addClass('report-activity-section');
-      const heading = document.createElement('div');
-      $(heading)
-        .addClass('report-activity-heading')
-        .text(title);
-      const target = document.createElement('div');
-      wrap.appendChild(heading);
-      wrap.appendChild(target);
-      holder.appendChild(wrap);
-      return target;
-    };
-
-    const subTable = (columns, data) => (
-      <ReactTabulator
-        columns={columns}
-        data={data}
-        placeholder={no_data_placeholder}
-        options={{ height: data.length ? 30 + data.length * 50 : 80 }}
-      />
-    );
-
-    // Notes travel with the row -- nothing to fetch.
-    const history = getJson(row.getData()['history']);
-    ReactDOM.render(subTable(this.notesColumns, history), section('Notes'));
-
-    // Events.
-    const memberItem = this.props.members.find(m => m.id === memberId);
-    const eventsTarget = section('Events');
-    this.fetchDatastoreData(
-      memberId,
-      journey_events_url + '&q=values[Record ID]="' + memberId + '"',
-      memberItem,
-      this.props.triggers,
-    ).then(events => {
-      ReactDOM.render(
-        <MemberEvents events={events} memberItem={memberItem} />,
-        eventsTarget,
-      );
-    });
-
-    // The four message tables, fetched in parallel: the sections are laid out
-    // immediately so each fills in as its data arrives.
-    [
-      ['Emails Sent', 'Outbound', 'Email', this.emailsSentColumns],
-      ['Emails Received', 'Inbound', 'Email', this.emailsReceivedColumns],
-      ['SMS Sent', 'Outbound', 'SMS', this.smsSentColumns],
-      ['SMS Received', 'Inbound', 'SMS', this.smsReceivedColumns],
-    ].forEach(([title, direction, type, columns]) => {
-      const target = section(title);
-      const url =
-        member_activities_url +
-        '&q=values[Member ID]="' +
-        memberId +
-        '"+AND+values[Direction]="' +
-        direction +
-        '"+AND+values[Type]="' +
-        type +
-        '"';
-      this.fetchData(memberId, url).then(rows => {
-        ReactDOM.render(subTable(columns, rows), target);
-      });
-    });
-
-    rowEl.appendChild(holder);
-    button
-      .removeClass('show-sub-grid')
-      .addClass('hide-sub-grid')
-      .text('Hide');
-    $(cellElement).css('background-color', '#ced7e5');
   };
 
   handleNotesCellClick = (that, cell) => {
@@ -2310,60 +2163,23 @@ export class MemberActivityReport extends Component {
   };
 
   render() {
-    const recordCount = (this.activityData || []).length;
     const options = {
-      // Fills the resizable wrapper below rather than a fixed box.
-      height: '100%',
+      height: 450,
       width: '100%',
       pagination: 'local',
-      paginationSize: 25,
-      paginationSizeSelector: [25, 50, 100, 1000],
+      paginationSize: 1000,
+      paginationSizeSelector: [10, 20, 50, 100, 1000],
       tooltipsHeader: true,
       downloadDataFormatter: data => data,
       downloadReady: (fileContents, blob) => blob,
       layout: 'fitColumns',
     };
-    // Mirrors the leads report: a spinner only while there is nothing at all
-    // to show. Once any members have arrived the grid renders and fills in,
-    // rather than hiding data that is already here behind a spinner.
-    return this.props.membersLoading && this.props.members.length === 0 ? (
-      <div style={{ margin: '10px' }}>
-        <p>Loading member activity report ...</p>
-        <ReactSpinner />{' '}
-      </div>
-    ) : (
+    return (
       <span className="reportContent">
         <div className="header">
           <h6>Member Activity Report</h6>
-          <button
-            type="button"
-            className="btn btn-link"
-            aria-expanded={this.state.showControls}
-            onClick={() =>
-              this.setState(state => ({ showControls: !state.showControls }))
-            }
-          >
-            {this.state.showControls ? 'Hide' : 'Show'} filters &amp; columns
-            {this.state.filters.length > 0
-              ? ` (${this.state.filters.length} active)`
-              : ''}
-          </button>
-          <label className="report-option">
-            <input
-              type="checkbox"
-              checked={this.state.groupActivity}
-              onChange={this.toggleGroupActivity}
-            />{' '}
-            Group activity
-          </label>
         </div>
-        <div
-          className="table-controls"
-          // Hidden rather than unmounted: the panel holds filter, column and
-          // preference state, and tearing it down would reset all of it every
-          // time it was closed.
-          style={{ display: this.state.showControls ? undefined : 'none' }}
-        >
+        <div className="table-controls">
           <div className="col-md-12">
             <div className="row">
               <div className="col-md-12">
@@ -2374,35 +2190,87 @@ export class MemberActivityReport extends Component {
                     onChange={e => this.onFilterFieldChange(e)}
                   >
                     <option />
-                    {this.state.filterColumns.map(column => (
-                      <option key={column.value} value={column.value}>
-                        {column.label}
+                    {this.state.filterColumns
+                      .filter(column =>
+                        this.state.columns.some(c => c.field === column.value),
+                      )
+                      .map(column => (
+                        <option key={column.value} value={column.value}>
+                          {column.label}
+                        </option>
+                      ))}
+                    {this.state.columns.some(
+                      c => c.field === 'createdDate',
+                    ) && (
+                      <option key="createdDate" value="createdDate">
+                        Created Date
                       </option>
-                    ))}
-                    <option key="createdDate" value="createdDate">
-                      Created Date
-                    </option>
-                    <option key="lastModifiedDate" value="lastModifiedDate">
-                      Last Modified Date
-                    </option>
-                    <option key="lastPaymentDate" value="lastPaymentDate">
-                      Last Payment Date
-                    </option>
-                    <option key="lastAttendanceDate" value="lastAttendanceDate">
-                      Last Attendance Date
-                    </option>
-                    <option key="cashStartDate" value="cashStartDate">
-                      Cash Term Start Date
-                    </option>
-                    <option key="cashEndDate" value="cashEndDate">
-                      Cash Term End Date
-                    </option>
-                    <option key="waiverCompleteDate" value="waiverCompleteDate">
-                      Waiver Complete Date
-                    </option>
-                    <option key="dateJoined" value="dateJoined">
-                      Date Joined
-                    </option>
+                    )}
+                    {this.state.columns.some(
+                      c => c.field === 'lastModifiedDate',
+                    ) && (
+                      <option key="lastModifiedDate" value="lastModifiedDate">
+                        Last Modified Date
+                      </option>
+                    )}
+                    {this.state.columns.some(
+                      c => c.field === 'lastPaymentDate',
+                    ) && (
+                      <option key="lastPaymentDate" value="lastPaymentDate">
+                        Last Payment Date
+                      </option>
+                    )}
+                    {this.state.columns.some(
+                      c => c.field === 'lastAttendanceDate',
+                    ) && (
+                      <option
+                        key="lastAttendanceDate"
+                        value="lastAttendanceDate"
+                      >
+                        Last Attendance Date
+                      </option>
+                    )}
+                    {this.state.columns.some(
+                      c => c.field === 'lastPromotionDate',
+                    ) && (
+                      <option key="lastPromotionDate" value="lastPromotionDate">
+                        Last Promotion Date
+                      </option>
+                    )}
+                    {this.state.columns.some(
+                      c => c.field === 'cashStartDate',
+                    ) && (
+                      <option key="cashStartDate" value="cashStartDate">
+                        Cash Term Start Date
+                      </option>
+                    )}
+                    {this.state.columns.some(
+                      c => c.field === 'cashEndDate',
+                    ) && (
+                      <option key="cashEndDate" value="cashEndDate">
+                        Cash Term End Date
+                      </option>
+                    )}
+                    {this.state.columns.some(
+                      c => c.field === 'waiverCompleteDate',
+                    ) && (
+                      <option
+                        key="waiverCompleteDate"
+                        value="waiverCompleteDate"
+                      >
+                        Waiver Complete Date
+                      </option>
+                    )}
+                    {this.state.columns.some(c => c.field === 'dateJoined') && (
+                      <option key="dateJoined" value="dateJoined">
+                        Date Joined
+                      </option>
+                    )}
+                    {this.state.columns.some(c => c.field === 'statusDate') && (
+                      <option key="statusDate" value="statusDate">
+                        Status Date
+                      </option>
+                    )}
                   </select>
                 </span>
                 <span id="filter-type-container">
@@ -2434,8 +2302,8 @@ export class MemberActivityReport extends Component {
                     className="filter-value-select"
                   >
                     {this.state.selectedFilterValueOptions.map((fo, index) => (
-                      <option key={fo + index} value={translate(fo)}>
-                        {translate(fo)}
+                      <option key={fo + index} value={K.translate(fo)}>
+                        {K.translate(fo)}
                       </option>
                     ))}
                   </select>
@@ -2549,18 +2417,6 @@ export class MemberActivityReport extends Component {
                 >
                   <i className="fa fa-download" /> Download Data as CSV
                 </button>
-                <span className="vl" />
-                <button
-                  name="download"
-                  className="btn"
-                  onClick={e => this.loadMemberNotes(e)}
-                >
-                  {this.props.memberNotesLoaded
-                    ? 'Member Notes Loaded'
-                    : this.props.memberNotesLoading
-                      ? 'Loading Member Notes'
-                      : 'Load Member Notes'}
-                </button>
               </div>
             </div>
             <div className="row">
@@ -2640,7 +2496,7 @@ export class MemberActivityReport extends Component {
           <div className="table-controls">
             <div style={{ margin: '10px' }}>
               <ReactTabulator
-                ref={ref => (this.filtersGridref = ref)}
+                onRef={ref => (this.filtersGridref = ref)}
                 columns={this.addedFiltersColumns}
                 data={this.state.filters}
                 options={{ width: '100%' }}
@@ -2648,24 +2504,10 @@ export class MemberActivityReport extends Component {
             </div>
           </div>
         ) : null}
-        <p className="record-count">
-          {recordCount} {recordCount === 1 ? 'record' : 'records'}
-        </p>
-        <div
-          className="row tableData"
-          ref={this.attachGridWrapper}
-          style={{
-            height: this.state.gridHeight,
-            minHeight: MIN_GRID_HEIGHT,
-            // Native drag handle, bottom-right. No library needed.
-            resize: 'vertical',
-            overflow: 'hidden',
-          }}
-        >
+        <div className="row tableData">
           <ReactTabulator
             key={this.state.columns.map(c => c.field).join(',')}
             columns={this.state.columns}
-            placeholder={no_data_placeholder}
             data={this.activityData}
             options={options}
             onRef={ref => (this.memberActivityGridref = ref)}

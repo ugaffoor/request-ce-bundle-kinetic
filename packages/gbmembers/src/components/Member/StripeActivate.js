@@ -30,6 +30,7 @@ const mapStateToProps = state => ({
   profile: state.member.kinops.profile,
   kineticBillingServerUrl: state.member.app.kineticBillingServerUrl,
   spaceSlug: state.member.app.spaceSlug,
+  membershipFees: state.member.app.membershipFees,
 });
 const mapDispatchToProps = {
   updateMember: actions.updateMember,
@@ -67,29 +68,36 @@ export class StripeActivate extends Component {
       paymentValue: this.getPaymentAmount(
         this.props.memberItem.values['Membership Cost'],
       ),
+      feeDiscounts: {},
+      selectedFeeIndex: null,
     };
+  }
+  getTaxAmount(preTaxAmount) {
+    const tax1 = getAttributeValue(this.props.space, 'TAX 1 Value');
+    const tax2 = getAttributeValue(this.props.space, 'TAX 2 Value');
+    let tax = 0;
+    if (tax1 && !isNaN(parseFloat(tax1))) {
+      tax += parseFloat(preTaxAmount) * parseFloat(tax1);
+    }
+    if (tax2 && !isNaN(parseFloat(tax2))) {
+      tax += parseFloat(preTaxAmount) * parseFloat(tax2);
+    }
+    return tax;
   }
   getPaymentAmount(cost) {
     if (cost === undefined) {
       return 0;
     }
+    const base = Number.parseFloat(cost) || 0;
     const adminFeeAttr = getAttributeValue(
       this.props.space,
       'Admin Fee Charge',
     );
-    let amount = 0;
-
+    let adminFee = 0;
     if (adminFeeAttr) {
-      amount =
-        Number.parseFloat(cost) +
-        Number.parseFloat(cost) *
-          (parseFloat(adminFeeAttr.replace('%', '')) / 100);
-      amount = amount.toFixed(2);
-    } else if (this.props.memberItem.values['Membership Cost'] !== undefined) {
-      amount = Number.parseFloat(cost).toFixed(2);
+      adminFee = base * (parseFloat(adminFeeAttr.replace('%', '')) / 100);
     }
-
-    return amount;
+    return (base + adminFee + this.getTaxAmount(base)).toFixed(2);
   }
   UNSAFE_componentWillReceiveProps(nextProps) {
     console.log('test');
@@ -116,11 +124,41 @@ export class StripeActivate extends Component {
     this.setState({
       processing: true,
     });
+    const allFees = this.props.membershipFees
+      ? this.props.membershipFees.toJS
+        ? this.props.membershipFees.toJS()
+        : this.props.membershipFees
+      : [];
+    const fees = allFees.filter(f => f.frequency === this.state.period);
+    const selectedFee =
+      this.state.selectedFeeIndex !== null
+        ? fees[this.state.selectedFeeIndex]
+        : null;
+    const discountPct = selectedFee
+      ? parseFloat(this.state.feeDiscounts[this.state.selectedFeeIndex]) || 0
+      : 0;
+    const feeDetails = selectedFee
+      ? {
+          id: selectedFee.id,
+          Name: `${this.props.memberItem.values['First Name']} ${
+            this.props.memberItem.values['Last Name']
+          }`,
+          feeProgram: selectedFee.program,
+          program: `${selectedFee.program} - ${selectedFee.info}`,
+          fee: (
+            Number.parseFloat(selectedFee.fee) *
+            (1 - discountPct / 100)
+          ).toFixed(2),
+          cost: selectedFee.fee,
+          discount: discountPct > 0 ? `${discountPct}%` : '',
+        }
+      : null;
     this.props.activateBillerMember(
       this.getScheduledDate,
       this.state.startDate,
       this.state.period,
       this.state.paymentValue,
+      feeDetails,
     );
   }
   getScheduledDate(startDate, period) {
@@ -228,6 +266,178 @@ export class StripeActivate extends Component {
                   </select>
                 </div>
               </div>
+              {this.state.period &&
+                (() => {
+                  const allFees = this.props.membershipFees
+                    ? this.props.membershipFees.toJS
+                      ? this.props.membershipFees.toJS()
+                      : this.props.membershipFees
+                    : [];
+                  const fees = allFees.filter(
+                    f => f.frequency === this.state.period,
+                  );
+                  if (!fees.length) return null;
+                  return (
+                    <div className="row">
+                      <div className="field">
+                        <label>Membership Fees</label>
+                        <table
+                          className="table table-hover"
+                          style={{
+                            marginBottom: '4px',
+                            border: '1px solid #ddd',
+                            borderCollapse: 'collapse',
+                          }}
+                        >
+                          <thead>
+                            <tr>
+                              <th
+                                style={{
+                                  border: '1px solid #ddd',
+                                  padding: '4px 8px',
+                                }}
+                              >
+                                Program
+                              </th>
+                              <th
+                                style={{
+                                  border: '1px solid #ddd',
+                                  padding: '4px 8px',
+                                }}
+                              >
+                                Fee
+                              </th>
+                              <th
+                                style={{
+                                  border: '1px solid #ddd',
+                                  padding: '4px 8px',
+                                }}
+                              >
+                                Discount %
+                              </th>
+                              <th
+                                style={{
+                                  border: '1px solid #ddd',
+                                  padding: '4px 8px',
+                                }}
+                              >
+                                Info
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {fees.map((fee, i) => {
+                              const discountPct =
+                                parseFloat(this.state.feeDiscounts[i]) || 0;
+                              const discountedFee =
+                                discountPct > 0
+                                  ? (
+                                      Number.parseFloat(fee.fee) *
+                                      (1 - discountPct / 100)
+                                    ).toFixed(2)
+                                  : fee.fee;
+                              return (
+                                <tr
+                                  key={i}
+                                  style={{
+                                    cursor: 'pointer',
+                                    backgroundColor:
+                                      this.state.selectedFeeIndex === i
+                                        ? '#d6eaf8'
+                                        : '',
+                                  }}
+                                  onClick={() => {
+                                    const base =
+                                      Number.parseFloat(discountedFee) || 0;
+                                    const adminFeeAttr = getAttributeValue(
+                                      this.props.space,
+                                      'Admin Fee Charge',
+                                    );
+                                    let adminFee = 0;
+                                    if (
+                                      this.state.applyAdminFee &&
+                                      adminFeeAttr
+                                    ) {
+                                      adminFee =
+                                        base *
+                                        (parseFloat(
+                                          adminFeeAttr.replace('%', ''),
+                                        ) /
+                                          100);
+                                    }
+                                    const paymentValue = (
+                                      base +
+                                      adminFee +
+                                      this.getTaxAmount(base)
+                                    ).toFixed(2);
+                                    this.setState({
+                                      currentAmount: discountedFee,
+                                      paymentValue,
+                                      selectedFeeIndex: i,
+                                    });
+                                  }}
+                                >
+                                  <td
+                                    style={{
+                                      border: '1px solid #ddd',
+                                      padding: '4px 8px',
+                                    }}
+                                  >
+                                    {fee.program}
+                                  </td>
+                                  <td
+                                    style={{
+                                      border: '1px solid #ddd',
+                                      padding: '4px 8px',
+                                    }}
+                                  >
+                                    {fee.fee}
+                                  </td>
+                                  <td
+                                    style={{
+                                      border: '1px solid #ddd',
+                                      padding: '4px 8px',
+                                    }}
+                                    onClick={e => e.stopPropagation()}
+                                  >
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max="100"
+                                      placeholder="%"
+                                      style={{
+                                        width: '60px',
+                                        textAlign: 'center',
+                                      }}
+                                      value={this.state.feeDiscounts[i] || ''}
+                                      onChange={e => {
+                                        const val = e.target.value;
+                                        this.setState(prev => ({
+                                          feeDiscounts: {
+                                            ...prev.feeDiscounts,
+                                            [i]: val,
+                                          },
+                                        }));
+                                      }}
+                                    />
+                                  </td>
+                                  <td
+                                    style={{
+                                      border: '1px solid #ddd',
+                                      padding: '4px 8px',
+                                    }}
+                                  >
+                                    {fee.info}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })()}
               <div className="row">
                 <div className="field">
                   <label htmlFor="currentAmount">Current Amount</label>
@@ -236,7 +446,7 @@ export class StripeActivate extends Component {
                     name="currentAmount"
                     id="currentAmount"
                     disabled={false}
-                    defaultValue={this.state.currentAmount}
+                    value={this.state.currentAmount}
                     onChange={e => {
                       if (this.state.applyAdminFee) {
                         this.setState({
@@ -244,9 +454,10 @@ export class StripeActivate extends Component {
                           currentAmount: e.target.value,
                         });
                       } else {
+                        const base = Number.parseFloat(e.target.value) || 0;
                         this.setState({
-                          paymentValue: Number.parseFloat(
-                            e.target.value,
+                          paymentValue: (
+                            base + this.getTaxAmount(base)
                           ).toFixed(2),
                           currentAmount: e.target.value,
                         });
@@ -279,9 +490,11 @@ export class StripeActivate extends Component {
                             ),
                           });
                         } else {
+                          const base =
+                            Number.parseFloat(this.state.currentAmount) || 0;
                           this.setState({
-                            paymentValue: Number.parseFloat(
-                              this.state.currentAmount,
+                            paymentValue: (
+                              base + this.getTaxAmount(base)
                             ).toFixed(2),
                           });
                         }
@@ -293,24 +506,97 @@ export class StripeActivate extends Component {
                   </div>
                 </div>
               )}
-              {this.state.applyAdminFee && (
-                <div className="row">
-                  <div className="field">
-                    <label htmlFor="adminFee">Admin Fee</label>
-                    <input
-                      type="text"
-                      name="adminFee"
-                      id="adminFee"
-                      disabled={true}
-                      defaultValue={getAttributeValue(
-                        this.props.space,
-                        'Admin Fee Charge',
+              {this.state.applyAdminFee &&
+                (() => {
+                  const adminFeeAttr = getAttributeValue(
+                    this.props.space,
+                    'Admin Fee Charge',
+                  );
+                  const base = Number.parseFloat(this.state.currentAmount) || 0;
+                  const adminFeeAmount = adminFeeAttr
+                    ? (
+                        base *
+                        (parseFloat(adminFeeAttr.replace('%', '')) / 100)
+                      ).toFixed(2)
+                    : '0.00';
+                  return (
+                    <div className="row">
+                      <div className="field">
+                        <label htmlFor="adminFee">
+                          {getAttributeValue(
+                            this.props.space,
+                            'Admin Fee Label',
+                          ) || 'Admin Fee'}
+                        </label>
+                        <input
+                          type="text"
+                          name="adminFee"
+                          id="adminFee"
+                          disabled={true}
+                          value={adminFeeAmount}
+                          onChange={() => {}}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
+              {(() => {
+                const tax1Attr = getAttributeValue(
+                  this.props.space,
+                  'TAX 1 Value',
+                );
+                const tax2Attr = getAttributeValue(
+                  this.props.space,
+                  'TAX 2 Value',
+                );
+                const base = Number.parseFloat(this.state.currentAmount) || 0;
+                return (
+                  <>
+                    {tax1Attr &&
+                      !isNaN(parseFloat(tax1Attr)) && (
+                        <div className="row">
+                          <div className="field">
+                            <label htmlFor="tax1">
+                              {getAttributeValue(
+                                this.props.space,
+                                'TAX 1 Label',
+                              ) || 'TAX 1'}
+                            </label>
+                            <input
+                              type="text"
+                              name="tax1"
+                              id="tax1"
+                              disabled={true}
+                              value={(base * parseFloat(tax1Attr)).toFixed(2)}
+                              onChange={() => {}}
+                            />
+                          </div>
+                        </div>
                       )}
-                      onChange={e => {}}
-                    />
-                  </div>
-                </div>
-              )}
+                    {tax2Attr &&
+                      !isNaN(parseFloat(tax2Attr)) && (
+                        <div className="row">
+                          <div className="field">
+                            <label htmlFor="tax2">
+                              {getAttributeValue(
+                                this.props.space,
+                                'TAX 2 Label',
+                              ) || 'TAX 2'}
+                            </label>
+                            <input
+                              type="text"
+                              name="tax2"
+                              id="tax2"
+                              disabled={true}
+                              value={(base * parseFloat(tax2Attr)).toFixed(2)}
+                              onChange={() => {}}
+                            />
+                          </div>
+                        </div>
+                      )}
+                  </>
+                );
+              })()}
               <div className="row">
                 <div className="field">
                   <label htmlFor="payment">Payment</label>
@@ -377,12 +663,18 @@ const enhance = compose(
       kineticBillingServerUrl,
       spaceSlug,
       profile,
-    }) => (_getScheduledDate, startDate, period, payment) => {
+    }) => (_getScheduledDate, startDate, period, payment, feeDetails) => {
       memberItem.values['Membership Cost'] = payment;
       memberItem.values['Payment'] = payment;
       memberItem.values['Billing Payment Period'] = period;
       memberItem.values['Billing Period'] = period;
       memberItem.values['Billing Start Date'] = startDate.format('YYYY-MM-DD');
+      if (feeDetails) {
+        memberItem.values['Family Fee Details'] = JSON.stringify([feeDetails]);
+      }
+      memberItem.values['Billing Family Members'] = JSON.stringify([
+        memberItem.id,
+      ]);
       const args = {
         space: spaceSlug,
         billingService: 'Stripe',
@@ -452,6 +744,10 @@ const enhance = compose(
                   result.data.data.customerBillingId,
                 'Billing Changes': changes,
                 'Biller Migrated': 'YES',
+                'Billing Family Members': JSON.stringify([memberItem.id]),
+                ...(feeDetails
+                  ? { 'Family Fee Details': JSON.stringify([feeDetails]) }
+                  : {}),
               },
             });
             billerActivated();
@@ -479,10 +775,10 @@ export const StripeActivateContainer = enhance(StripeActivate);
 const inlineStyle = {
   position: 'absolute',
   marginBottom: '20px',
-  width: '40%',
-  height: '400px',
-  top: '10%',
+  width: '60%',
+  height: '80vh',
+  top: '5%',
   transform: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)',
-  left: '20%',
+  left: '10%',
   overflowY: 'scroll',
 };

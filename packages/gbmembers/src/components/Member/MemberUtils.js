@@ -285,6 +285,7 @@ var currencies = {
 };
 
 export function formatPhone(phone, mask) {
+  if (!phone || !mask) return '';
   let formatted = '';
   let phoneIndex = 0;
 
@@ -304,7 +305,7 @@ export function formatPhone(phone, mask) {
 }
 
 export function isBirthday(member) {
-  if (member === undefined) return false;
+  if (member == null) return false;
   if (
     member.values['DOB'] === undefined ||
     member.values['DOB'] === '' ||
@@ -337,6 +338,7 @@ export function getUseBillingSystem(space, member) {
 }
 
 export function isBamboraFailedPayment(payment) {
+  if (!payment) return false;
   return (
     (payment.paymentStatus === 'Transaction Declined' ||
       payment.paymentStatus === 'DECLINED' ||
@@ -874,7 +876,7 @@ export function getBeltSVG(belt) {
 }
 export function getLocalePreference(space, profile) {
   if (
-    profile !== undefined &&
+    profile != null &&
     profile.preferredLocale !== undefined &&
     profile.preferredLocale !== null
   )
@@ -972,7 +974,7 @@ export function handleChange(
     memberItem.values[key] = event.target.value;
   }
   if ($(event.target).attr('required')) {
-    var val = memberItem.values[key].trim();
+    var val = (memberItem.values[key] || '').trim();
     if (val === undefined || val === null || val === '') {
       $(event.target)
         .siblings('label')
@@ -1088,7 +1090,7 @@ export function handleFormattedChange(
   memberChanges,
 ) {
   if (setIsDirty !== undefined) setIsDirty(true);
-  const { formattedValue, value } = values;
+  const { formattedValue, value } = values || {};
 
   if (memberChanges) {
     let memberChange = memberChanges.find(change => change.field === key);
@@ -1168,10 +1170,45 @@ export function memberStatusInDates(member, fromDate, toDate, returnStatus) {
       : {};
 
   if (history.length > 0) {
-    var statusHistorySorted = history.sort(function(stat1, stat2) {
-      var date1 = moment(stat1.date);
-      var date2 = moment(stat2.date);
+    const dateFormats = [
+      'ddd MMM DD YYYY HH:mm:ss [GMT]ZZ',
+      'dd MMM DD YYYY hh:mm:ss Z',
+      'YYYY-MM-DD hh:mm:ss Z',
+    ];
+    const statusFromHistoryEntry = entry => {
+      if (entry['status'] === 'Active') return 'Active';
+      if (entry['status'] === 'Inactive') return 'Inactive';
+      if (entry['status'] === 'Deleted') {
+        if (statusHistorySorted.some(e => e['status'] === 'Inactive'))
+          return null;
+        if (
+          member['values']['Status'] === 'Inactive' ||
+          (member['values']['Billing Customer Reference'] !== undefined &&
+            member['values']['Billing Customer Reference'] !== null &&
+            member['values']['Billing Customer Reference'] !== '')
+        ) {
+          return 'Inactive';
+        }
+        return null;
+      }
+      if (entry['status'] === 'Casual') return 'Casual';
+      if (entry['status'] === 'Pending Cancellation')
+        return 'Pending Cancellation';
+      if (entry['status'] === 'Pending Registration')
+        return 'Pending Registration';
+      if (entry['status'] === 'Frozen' || entry['status'] === 'Suspended')
+        return 'Frozen';
+      if (
+        entry['status'] === 'Pending Freeze' ||
+        entry['status'] === 'Pending Suspension'
+      )
+        return 'Pending Freeze';
+      return null;
+    };
 
+    var statusHistorySorted = history.sort(function(stat1, stat2) {
+      var date1 = moment(stat1.date, dateFormats);
+      var date2 = moment(stat2.date, dateFormats);
       try {
         if (date1.isBefore(date2, 'day')) return -1;
         if (date1.isAfter(date2, 'day')) return 1;
@@ -1181,53 +1218,96 @@ export function memberStatusInDates(member, fromDate, toDate, returnStatus) {
       return 0;
     });
 
-    for (var i = statusHistorySorted.length - 1; i >= 0; i--) {
+    // If the member is currently Inactive and was modified within the range,
+    // they became inactive during this period — override history.
+    if (member['values']['Status'] === 'Inactive') {
+      const updatedAt = member['updatedAt'] || member['values']['updatedAt'];
       if (
-        moment(statusHistorySorted[i]['date'], [
-          'dd MMM DD YYYY hh:mm:ss Z',
-          'YYYY-MM-DD hh:mm:ss Z',
-        ]).isSameOrAfter(fromDate, 'day') &&
-        moment(statusHistorySorted[i]['date'], [
-          'dd MMM DD YYYY hh:mm:ss Z',
-          'YYYY-MM-DD hh:mm:ss Z',
-        ]).isSameOrBefore(
-          toDate,
-          'day',
-        ) /* ||
-        (fromDate.isSame(toDate, 'day') &&
-          fromDate.isSameOrAfter(
-            moment(new Date(statusHistorySorted[i]['date'])),
-            'day',
-          )) */
+        updatedAt &&
+        moment(updatedAt).isSameOrAfter(fromDate, 'day') &&
+        moment(updatedAt).isSameOrBefore(toDate, 'day')
       ) {
-        if (statusHistorySorted[i]['status'] === 'Active') {
+        return 'Inactive';
+      }
+    }
+
+    // Find the most recent entry that changed status within the date range
+    for (var i = statusHistorySorted.length - 1; i >= 0; i--) {
+      const entryDate = moment(statusHistorySorted[i]['date'], dateFormats);
+      if (
+        entryDate.isSameOrAfter(fromDate, 'day') &&
+        entryDate.isSameOrBefore(toDate, 'day')
+      ) {
+        const s = statusFromHistoryEntry(statusHistorySorted[i]);
+        if (s) return s;
+      }
+    }
+
+    // No change within range — carry forward the most recent status before fromDate
+    // Frozen/PF are temporary: skip them if the member is no longer in that state
+    for (var j = statusHistorySorted.length - 1; j >= 0; j--) {
+      const entryDate = moment(statusHistorySorted[j]['date'], dateFormats);
+      if (entryDate.isBefore(fromDate, 'day')) {
+        let s = statusFromHistoryEntry(statusHistorySorted[j]);
+        if (s === 'Frozen' || s === 'Pending Freeze') {
+          const cv = member['values']['Status'];
+          if (
+            cv !== 'Frozen' &&
+            cv !== 'Suspended' &&
+            cv !== 'Pending Freeze' &&
+            cv !== 'Pending Suspension'
+          ) {
+            s = null;
+          }
+        }
+        if (s) return s;
+      }
+    }
+
+    // All history entries are after this period — member was in initial Active state since joining
+    if (
+      member['values']['Date Joined'] !== undefined &&
+      member['values']['Date Joined'] !== null &&
+      member['values']['Date Joined'] !== '' &&
+      moment(member['values']['Date Joined'], 'YYYY-MM-DD').isSameOrBefore(
+        toDate,
+        'day',
+      )
+    ) {
+      return 'Active';
+    }
+
+    if (statusHistorySorted.length > 0 && returnStatus) {
+      let lastStatus = statusHistorySorted[statusHistorySorted.length - 1];
+      if (
+        moment(lastStatus['date'], [
+          'dd MMM DD YYYY hh:mm:ss Z',
+          'YYYY-MM-DD hh:mm:ss Z',
+        ]).isSameOrBefore(toDate, 'day')
+      ) {
+        if (lastStatus['status'] === 'Active') {
           return 'Active';
-        } else if (statusHistorySorted[i]['status'] === 'Inactive') {
-          return 'Inactive';
-        } else if (statusHistorySorted[i]['status'] === 'Casual') {
+        } else if (lastStatus['status'] === 'Casual') {
           return 'Casual';
-        } else if (
-          statusHistorySorted[i]['status'] === 'Pending Cancellation'
-        ) {
+        } else if (lastStatus['status'] === 'Pending Cancellation') {
           return 'Pending Cancellation';
-        } else if (
-          statusHistorySorted[i]['status'] === 'Pending Registration'
-        ) {
+        } else if (lastStatus['status'] === 'Pending Registration') {
           return 'Pending Registration';
         } else if (
-          statusHistorySorted[i]['status'] === 'Frozen' ||
-          statusHistorySorted[i]['status'] === 'Suspended'
+          lastStatus['status'] === 'Frozen' ||
+          lastStatus['status'] === 'Suspended'
         ) {
           return 'Frozen';
         } else if (
-          statusHistorySorted[i]['status'] === 'Pending Freeze' ||
-          statusHistorySorted[i]['status'] === 'Pending Suspension'
+          lastStatus['status'] === 'Pending Freeze' ||
+          lastStatus['status'] === 'Pending Suspension'
         ) {
           return 'Pending Freeze';
         }
       } else {
       }
     }
+
     if (
       member['values']['Date Joined'] !== undefined &&
       member['values']['Date Joined'] !== null &&
@@ -1266,7 +1346,7 @@ export function memberStatusInDates(member, fromDate, toDate, returnStatus) {
           'day',
         )
       ) {
-        return status;
+        return 'Active';
       }
       return '';
     }
@@ -1309,7 +1389,7 @@ export function memberStatusInDates(member, fromDate, toDate, returnStatus) {
               'YYYY-MM-DD',
             ).isSameOrBefore(toDate, 'day')
           ) {
-            return status;
+            return status || 'Active';
           }
 
           return '';
@@ -1319,16 +1399,44 @@ export function memberStatusInDates(member, fromDate, toDate, returnStatus) {
     }
   }
 }
-export function memberPreviousStatus(member, fromDate, toDate) {
+export function memberPreviousStatus(member, fromDate, toDate, returnStatus) {
   var history =
     member.values['Status History'] !== undefined
       ? getJson(member.values['Status History'])
       : {};
+  const dateFormats = ['dd MMM DD YYYY hh:mm:ss Z', 'YYYY-MM-DD hh:mm:ss Z'];
+
+  const statusFromHistoryEntry = entry => {
+    if (entry['status'] === 'Active') return 'Active';
+    if (entry['status'] === 'Inactive') return 'Inactive';
+    if (entry['status'] === 'Deleted') {
+      if (statusHistorySorted.some(e => e['status'] === 'Inactive'))
+        return null;
+      return member['values']['Billing Customer Reference'] !== undefined &&
+        member['values']['Billing Customer Reference'] !== null &&
+        member['values']['Billing Customer Reference'] !== ''
+        ? 'Inactive'
+        : null;
+    }
+    if (entry['status'] === 'Casual') return 'Casual';
+    if (entry['status'] === 'Pending Cancellation')
+      return 'Pending Cancellation';
+    if (entry['status'] === 'Pending Registration')
+      return 'Pending Registration';
+    if (entry['status'] === 'Frozen' || entry['status'] === 'Suspended')
+      return 'Frozen';
+    if (
+      entry['status'] === 'Pending Freeze' ||
+      entry['status'] === 'Pending Suspension'
+    )
+      return 'Pending Freeze';
+    return null;
+  };
 
   if (history.length > 0) {
     var statusHistorySorted = history.sort(function(stat1, stat2) {
-      var date1 = moment(stat1.date);
-      var date2 = moment(stat2.date);
+      var date1 = moment(stat1.date, dateFormats);
+      var date2 = moment(stat2.date, dateFormats);
 
       try {
         if (date1.isBefore(date2, 'day')) return -1;
@@ -1339,41 +1447,26 @@ export function memberPreviousStatus(member, fromDate, toDate) {
       return 0;
     });
 
+    // Find a status change within the range and return the status before it
     for (var i = statusHistorySorted.length - 1; i >= 0; i--) {
+      const entryDate = moment(statusHistorySorted[i]['date'], dateFormats);
       if (
-        moment(new Date(statusHistorySorted[i]['date'])).isSameOrAfter(
-          fromDate,
-          'day',
-        ) &&
-        moment(new Date(statusHistorySorted[i]['date'])).isSameOrBefore(
-          toDate,
-          'day',
-        )
+        entryDate.isSameOrAfter(fromDate, 'day') &&
+        entryDate.isSameOrBefore(toDate, 'day')
       ) {
         if (i > 0) {
-          if (statusHistorySorted[i - 1]['status'] === 'Active') {
-            return 'Active';
-          } else if (statusHistorySorted[i - 1]['status'] === 'Inactive') {
-            return 'Inactive';
-          } else if (statusHistorySorted[i - 1]['status'] === 'Casual') {
-            return 'Casual';
-          } else if (
-            statusHistorySorted[i - 1]['status'] === 'Pending Cancellation'
-          ) {
-            return 'Pending Cancellation';
-          } else if (
-            statusHistorySorted[i - 1]['status'] === 'Frozen' ||
-            statusHistorySorted[i - 1]['status'] === 'Suspended'
-          ) {
-            return 'Frozen';
-          } else if (
-            statusHistorySorted[i - 1]['status'] === 'Pending Freeze' ||
-            statusHistorySorted[i - 1]['status'] === 'Pending Suspension'
-          ) {
-            return 'Pending Freeze';
-          }
+          const s = statusFromHistoryEntry(statusHistorySorted[i - 1]);
+          if (s) return s;
         }
-      } else {
+      }
+    }
+
+    // No change within range — carry forward the most recent status before fromDate
+    for (var j = statusHistorySorted.length - 1; j >= 0; j--) {
+      const entryDate = moment(statusHistorySorted[j]['date'], dateFormats);
+      if (entryDate.isBefore(fromDate, 'day')) {
+        const s = statusFromHistoryEntry(statusHistorySorted[j]);
+        if (s) return s;
       }
     }
 
@@ -1447,7 +1540,11 @@ export function isBillingParent(member) {
 
   var dependants = member.values['Billing Family Members'];
   if (dependants === undefined || dependants === null) return false;
-  dependants = JSON.parse(dependants);
+  try {
+    dependants = JSON.parse(dependants);
+  } catch (e) {
+    return false;
+  }
   var isPrimary = false;
   dependants.forEach(id => {
     if (id !== member.id) {
@@ -1482,7 +1579,7 @@ export function validOverdue(member, successfulPayments, payment) {
     payment.debitDate !== null &&
     member.values['Non Paying'] !== 'YES' &&
     (member.values['Billing Payment Type'] === 'Credit Card' ||
-      member.values['Billing Payment Type'].startsWith('Bank Account'))
+      (member.values['Billing Payment Type'] || '').startsWith('Bank Account'))
   ) {
     valid = true;
   }
@@ -1508,6 +1605,7 @@ export function getLastBillingStartDate(member, successfulPayments) {
   ) {
     billingStartDate = resumeDate;
   }
+  if (!successfulPayments) return billingStartDate;
   var idx = successfulPayments.findIndex(successful => {
     return (
       (member.values['Member ID'] === successful.yourSystemReference ||
@@ -1537,6 +1635,7 @@ export function getLastBillingStartDate(member, successfulPayments) {
 }
 
 export function setMemberPromotionValues(member, belts) {
+  if (!belts) return member;
   let statusIndicator = 'notready';
   let statusText = 'NOT READY';
   let programOrder = 100;
@@ -1655,6 +1754,7 @@ export function handleCountryChange(
       $(event.target).css('border-color', '');
     }
   }
+  if (!memberItem.myThis) return;
   var billingSystem = getAttributeValue(
     memberItem.myThis.props.space,
     'Billing Company',

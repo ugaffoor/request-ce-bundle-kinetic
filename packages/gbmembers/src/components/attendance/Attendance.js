@@ -237,9 +237,11 @@ export class SelfCheckin extends Component {
     }
   };
   loadAttendanceData() {
-    attendanceThis.props.fetchClassAttendances({
-      classDate: moment().format('YYYY-MM-DD'),
-    });
+    if (attendanceThis.props.memberInitialLoadComplete) {
+      attendanceThis.props.fetchClassAttendances({
+        classDate: moment().format('YYYY-MM-DD'),
+      });
+    }
     var classScheduleDateDay = moment().day() === 0 ? 7 : moment().day();
     var schedules = attendanceThis.props.classSchedules.filter(schedule => {
       var scheduleDay =
@@ -408,6 +410,14 @@ export class SelfCheckin extends Component {
   }
   UNSAFE_componentWillReceiveProps(nextProps) {
     if (
+      nextProps.attendanceThis.attendanceThis.props.memberInitialLoadComplete &&
+      this.props.attendanceThis.attendanceThis.props.classAttendances.size === 0
+    ) {
+      attendanceThis.props.fetchClassAttendances({
+        classDate: moment().format('YYYY-MM-DD'),
+      });
+    }
+    if (
       nextProps.attendanceAdded.id !== undefined &&
       this.state.attendanceAdded === undefined &&
       this.state.checkinClassMember
@@ -434,9 +444,23 @@ export class SelfCheckin extends Component {
         memberMaxClassesExceeded: true,
       });
     } else {
+      const restrictedDays = memberItem.values['Restricted Training Days'];
+      const classDay = moment(this.state.classDate, 'L hh:mm A').format('dddd');
+      if (
+        Array.isArray(restrictedDays) &&
+        restrictedDays.length > 0 &&
+        !restrictedDays.includes(classDay)
+      ) {
+        this.setState({
+          verifyMemberMaxClasses: false,
+          memberRestrictedDayExceeded: true,
+        });
+        return;
+      }
       this.setState({
         verifyMemberMaxClasses: false,
         memberMaxClassesExceeded: false,
+        memberRestrictedDayExceeded: false,
         checkinClassMember: true,
       });
       let attendance = {
@@ -637,6 +661,7 @@ export class SelfCheckin extends Component {
             memberItem: memberItem,
             verifyMemberMaxClasses: true,
             memberMaxClassesExceeded: false,
+            memberRestrictedDayExceeded: false,
           });
           attendanceThis.props.fetchMemberClassAttendancesByDate({
             memberItem: memberItem,
@@ -898,7 +923,20 @@ export class SelfCheckin extends Component {
       !memberAlreadyCheckedIn &&
       validClassessAllowed
     ) {
-      if (
+      const restrictedDays = memberItem.values['Restricted Training Days'];
+      const classDay = moment(this.state.classDate, 'L hh:mm A').format('dddd');
+      const isDayRestricted =
+        Array.isArray(restrictedDays) &&
+        restrictedDays.length > 0 &&
+        !restrictedDays.includes(classDay);
+
+      if (isDayRestricted) {
+        this.setState({
+          memberItem: memberItem,
+          memberRestrictedDayExceeded: true,
+          memberMaxClassesExceeded: false,
+        });
+      } else if (
         memberItem.values['Max Weekly Classes'] !== undefined &&
         memberItem.values['Max Weekly Classes'] !== '' &&
         parseInt(memberItem.values['Max Weekly Classes']) > 0
@@ -910,6 +948,7 @@ export class SelfCheckin extends Component {
           memberItem: memberItem,
           verifyMemberMaxClasses: true,
           memberMaxClassesExceeded: false,
+          memberRestrictedDayExceeded: false,
         });
         attendanceThis.props.fetchMemberClassAttendancesByDate({
           memberItem: memberItem,
@@ -1359,6 +1398,15 @@ export class SelfCheckin extends Component {
                         this.state.memberItem.values['Last Name']}
                     </div>
                   )}
+                {this.state.memberRestrictedDayExceeded &&
+                  this.state.memberItem !== undefined && (
+                    <div className="exceededMaxClasses">
+                      {this.state.memberItem.values['First Name']}{' '}
+                      {this.state.memberItem.values['Last Name']} you are not
+                      permitted to train on{' '}
+                      {moment(this.state.classDate, 'L hh:mm A').format('dddd')}.
+                    </div>
+                  )}
               </div>
               <div className="classBookingSection">
                 <h4 className="classBookingLabel">Class Bookings</h4>
@@ -1743,6 +1791,10 @@ export class AttendanceDetail extends Component {
             this.props.space,
             'Bambora Cutoff Date',
           ),
+          stripeCutoverDate: getAttributeValue(
+            this.props.space,
+            'Stripe Cutover Date',
+          ),
           useSubAccount:
             getAttributeValue(this.props.space, 'PaySmart SubAccount') === 'YES'
               ? true
@@ -1769,6 +1821,10 @@ export class AttendanceDetail extends Component {
           bamboraCutoverDate: getAttributeValue(
             this.props.space,
             'Bambora Cutoff Date',
+          ),
+          stripeCutoverDate: getAttributeValue(
+            this.props.space,
+            'Stripe Cutover Date',
           ),
           useSubAccount:
             getAttributeValue(this.props.space, 'PaySmart SubAccount') === 'YES'
@@ -2275,6 +2331,7 @@ export class AttendanceDetail extends Component {
         this.setState({
           verifyMemberMaxClasses: true,
           memberMaxClassesExceeded: false,
+          memberRestrictedDayExceeded: false,
         });
         attendanceThis.props.fetchMemberClassAttendancesByDate({
           memberItem: memberItem,
@@ -2301,7 +2358,7 @@ export class AttendanceDetail extends Component {
     });
     if (
       moment(classDate).format('L hh:mm A') !==
-        moment(this.state.classDate).format('L hh:mm A') ||
+        moment(this.state.classDate, 'L hh:mm A').format('L hh:mm A') ||
       classTime !== this.state.classTime ||
       this.state.classTitle !== classTitle ||
       this.state.className !== className
@@ -2531,9 +2588,26 @@ export class AttendanceDetail extends Component {
         memberMaxClassesExceeded: true,
       });
     } else {
+      const restrictedDays = memberItem.values['Restricted Training Days'];
+      const classDay = moment(this.state.classDate, 'L hh:mm A').format('dddd');
+      if (
+        Array.isArray(restrictedDays) &&
+        restrictedDays.length > 0 &&
+        !restrictedDays.includes(classDay)
+      ) {
+        this.setState({
+          verifyMemberMaxClasses: false,
+          memberRestrictedDayExceeded: true,
+        });
+        setTimeout(function() {
+          $('#checkinMember').focus();
+        }, 500);
+        return;
+      }
       this.setState({
         verifyMemberMaxClasses: false,
         memberMaxClassesExceeded: false,
+        memberRestrictedDayExceeded: false,
       });
     }
     setTimeout(function() {
@@ -2597,6 +2671,7 @@ export class AttendanceDetail extends Component {
         memberItem: memberItem,
         verifyMemberMaxClasses: true,
         memberMaxClassesExceeded: false,
+        memberRestrictedDayExceeded: false,
       });
       attendanceThis.props.fetchMemberClassAttendancesByDate({
         memberItem: memberItem,
@@ -3219,6 +3294,18 @@ export class AttendanceDetail extends Component {
                             )
                           </div>
                         )}
+                      {!this.state.memberAlreadyCheckedIn &&
+                        this.state.memberRestrictedDayExceeded &&
+                        this.state.memberItem !== undefined && (
+                          <div className="exceededMaxClasses">
+                            {this.state.memberItem.values['First Name']}{' '}
+                            {this.state.memberItem.values['Last Name']} is not
+                            permitted to train on{' '}
+                            {moment(this.state.classDate, 'L hh:mm A').format(
+                              'dddd',
+                            )}.
+                          </div>
+                        )}
                       {this.state.noProgramSet ? (
                         <h2 className="noProgramSetLabel">
                           Member does not have a Program or Belt value set
@@ -3706,6 +3793,7 @@ export class AttendanceDetail extends Component {
 export const AttendanceView = ({
   allMembers,
   membersLoading,
+  memberInitialLoadComplete,
   programs,
   additionalPrograms,
   checkinMember,
@@ -3742,6 +3830,7 @@ export const AttendanceView = ({
   <AttendanceDetail
     allMembers={allMembers}
     membersLoading={membersLoading}
+    memberInitialLoadComplete={memberInitialLoadComplete}
     programs={programs}
     additionalPrograms={additionalPrograms}
     checkinMember={checkinMember}
