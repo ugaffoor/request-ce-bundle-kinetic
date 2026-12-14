@@ -40,7 +40,9 @@ class UploadPhoto extends React.Component {
               $('.embedded-core-form')
                 .find("[data-element-name='Photo']")
                 .show();
-              K('button[Submit Button]').show();
+              try {
+                K('button[Submit Button]').show();
+              } catch (e) {}
             } else {
               this.setState({ photoMode: 'Camera' });
               $('#CameraFeedDiv').show();
@@ -76,6 +78,7 @@ export class PhotoForm extends Component {
     this.state = {
       photoMode: 'Camera',
       uploadMode: false,
+      formLoaded: false,
     };
   }
   componentWillUnmount() {
@@ -189,6 +192,7 @@ export class PhotoForm extends Component {
   }
   handleLoaded() {
     console.log('Photo form loaded');
+    this.setState({ formLoaded: true });
   }
   render() {
     return (
@@ -214,7 +218,11 @@ export class PhotoForm extends Component {
                     $('.embedded-core-form')
                       .find("[data-element-name='Photo']")
                       .show();
-                    K('button[Submit Button]').show();
+                    if (this.state.formLoaded) {
+                      try {
+                        K('button[Submit Button]').show();
+                      } catch (e) {}
+                    }
                   } else {
                     this.setState({ photoMode: 'Camera' });
                     $('#CameraFeedDiv').show();

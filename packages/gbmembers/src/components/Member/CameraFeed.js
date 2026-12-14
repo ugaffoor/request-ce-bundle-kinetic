@@ -91,7 +91,9 @@ export class CameraFeed extends Component {
     const data = this.canvas.toDataURL('image/png');
 
     K('field[Photo Image]').value(data);
-    K('button[Submit Button]').show();
+    try {
+      K('button[Submit Button]').show();
+    } catch (e) {}
   };
 
   render() {
