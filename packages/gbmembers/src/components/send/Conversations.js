@@ -275,8 +275,14 @@ export class Conversations extends Component {
     }
 
     // The first send into a draft created the thread: the list listener has
-    // now returned it, so switch to following it like any other.
-    if (this.state.draftMemberId && this.getSelectedConversation()) {
+    // now returned it, so switch to following it like any other. Not before
+    // the send ends: the list shows the thread from the local cache before the
+    // server has it, and the rules refuse to read messages of a missing thread.
+    if (
+      this.state.draftMemberId &&
+      !this.props.sending &&
+      this.getSelectedConversation()
+    ) {
       this.setState({ draftMemberId: null });
       this.props.subscribeMessages({ conversationId: this.state.selectedId });
     }
@@ -1666,7 +1672,8 @@ export class Conversations extends Component {
       return <p>Select a message thread to read it.</p>;
     }
 
-    if (this.state.draftMemberId && !this.getSelectedConversation()) {
+    // Still a draft while the first send is in flight (see componentDidUpdate).
+    if (this.state.draftMemberId) {
       return this.renderDraftThread(membersById);
     }
 
