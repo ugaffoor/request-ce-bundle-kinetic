@@ -300,8 +300,16 @@ function* deliverTo({
   // firestore.rules refuses any write that would change them.
   let shared = false;
   if (!existingConversationId) {
-    const snap = yield call(getDoc, doc(store, CONVERSATIONS_COLLECTION, id));
-    shared = snap.exists() && snap.data().pmShared === true;
+    try {
+      const snap = yield call(getDoc, doc(store, CONVERSATIONS_COLLECTION, id));
+      shared = snap.exists() && snap.data().pmShared === true;
+    } catch (e) {
+      // firestore.rules refuses reading a thread that does not exist yet.
+      // The writes below are still checked by the rules.
+      if (e.code !== 'permission-denied') {
+        throw e;
+      }
+    }
   }
 
   // Only when starting a thread. Replying into an existing one must not
