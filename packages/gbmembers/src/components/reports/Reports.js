@@ -607,6 +607,12 @@ export const ReportsView = ({
                   fetchLeadsByDate={fetchLeadsByDate}
                   leadsByDate={leadsByDate}
                   leadsByDateLoading={leadsByDateLoading}
+                  members={members}
+                  fetchMembers={fetchMembers}
+                  membersNextPageToken={membersNextPageToken}
+                  memberInitialLoadComplete={memberInitialLoadComplete}
+                  memberLastFetchTime={memberLastFetchTime}
+                  memberNotesLoaded={memberNotesLoaded}
                   profile={profile}
                   space={space}
                 />

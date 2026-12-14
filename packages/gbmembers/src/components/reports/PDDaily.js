@@ -18,13 +18,15 @@ export class PDDailyReport extends Component {
     let startOfWeek = moment().startOf('week');
     let endOfWeek = moment().endOf('week');
     let leads = this.props.leadsByDate;
-    let data = this.getData(leads, startOfWeek, endOfWeek);
+    let members = this.props.members || [];
+    let data = this.getData(leads, members, startOfWeek, endOfWeek);
     let columns = this.getColumns();
 
     this.tableComponentRef = React.createRef();
 
     this.state = {
       leads,
+      members,
       data,
       columns,
       startOfWeek,
@@ -34,15 +36,21 @@ export class PDDailyReport extends Component {
 
   UNSAFE_componentWillReceiveProps(nextProps) {
     let leads = nextProps.leadsByDate;
-    let data = this.getData(
-      leads,
-      this.state.startOfWeek,
-      this.state.endOfWeek,
-    );
-    this.setState({
-      leads,
-      data: data,
-    });
+    let members = nextProps.members || [];
+    if (
+      leads !== this.props.leadsByDate ||
+      nextProps.memberNotesLoaded !== this.props.memberNotesLoaded
+    ) {
+      let data = this.getData(
+        leads,
+        members,
+        this.state.startOfWeek,
+        this.state.endOfWeek,
+      );
+      this.setState({ leads, members, data });
+    } else {
+      this.setState({ members });
+    }
   }
 
   UNSAFE_componentWillMount() {
@@ -51,7 +59,22 @@ export class PDDailyReport extends Component {
     }
   }
 
-  getData(leads, startOfWeek, endOfWeek) {
+  componentDidMount() {
+    if (!this.props.memberNotesLoaded) {
+      this.loadMemberNotes();
+    }
+  }
+
+  loadMemberNotes() {
+    this.props.fetchMembers({
+      membersNextPageToken: this.props.membersNextPageToken,
+      memberInitialLoadComplete: this.props.memberInitialLoadComplete,
+      memberLastFetchTime: this.props.memberLastFetchTime,
+      loadMemberNotes: true,
+    });
+  }
+
+  getData(leads, members, startOfWeek, endOfWeek) {
     if (!leads || leads.length <= 0) {
       return [];
     }
@@ -778,6 +801,100 @@ export class PDDailyReport extends Component {
         inperson.get('sunday'),
     });
 
+    const days = [
+      'sunday',
+      'monday',
+      'tuesday',
+      'wednesday',
+      'thursday',
+      'friday',
+      'saturday',
+    ];
+    const memberContactMaps = {
+      phone: new Map([
+        ['label', 'Member Phone Calls'],
+        ['monday', 0],
+        ['tuesday', 0],
+        ['wednesday', 0],
+        ['thursday', 0],
+        ['friday', 0],
+        ['saturday', 0],
+        ['sunday', 0],
+      ]),
+      email: new Map([
+        ['label', 'Member Email Notes'],
+        ['monday', 0],
+        ['tuesday', 0],
+        ['wednesday', 0],
+        ['thursday', 0],
+        ['friday', 0],
+        ['saturday', 0],
+        ['sunday', 0],
+      ]),
+      sms: new Map([
+        ['label', 'Member SMS Notes'],
+        ['monday', 0],
+        ['tuesday', 0],
+        ['wednesday', 0],
+        ['thursday', 0],
+        ['friday', 0],
+        ['saturday', 0],
+        ['sunday', 0],
+      ]),
+      in_person: new Map([
+        ['label', 'Member In Person'],
+        ['monday', 0],
+        ['tuesday', 0],
+        ['wednesday', 0],
+        ['thursday', 0],
+        ['friday', 0],
+        ['saturday', 0],
+        ['sunday', 0],
+      ]),
+    };
+    (members || []).forEach(member => {
+      let notesHistory = member.values['Notes History'];
+      if (!notesHistory) return;
+      try {
+        if (typeof notesHistory !== 'object')
+          notesHistory = JSON.parse(notesHistory);
+      } catch (e) {
+        return;
+      }
+      (Array.isArray(notesHistory) ? notesHistory : []).forEach(entry => {
+        const map = memberContactMaps[entry['contactMethod']];
+        if (!map) return;
+        const d = moment(entry['contactDate']);
+        if (d.isBetween(startOfWeek, endOfWeek)) {
+          const dayKey = days[d.day()];
+          map.set(dayKey, map.get(dayKey) + 1);
+        }
+      });
+    });
+    Object.values(memberContactMaps).forEach(map => {
+      leadsData.push({
+        label: map.get('label'),
+        monday: map.get('monday'),
+        tuesday: map.get('tuesday'),
+        wednesday: map.get('wednesday'),
+        thursday: map.get('thursday'),
+        friday: map.get('friday'),
+        saturday: map.get('saturday'),
+        sunday: map.get('sunday'),
+        total: [
+          'monday',
+          'tuesday',
+          'wednesday',
+          'thursday',
+          'friday',
+          'saturday',
+          'sunday',
+        ].reduce((s, d) => s + map.get(d), 0),
+      });
+    });
+
+    const memberDayTotal = day =>
+      Object.values(memberContactMaps).reduce((s, m) => s + m.get(day), 0);
     var mondayTotal =
       parseInt(newLeads.get('monday')) +
       parseInt(intros.get('monday')) +
@@ -789,7 +906,8 @@ export class PDDailyReport extends Component {
       parseInt(emailSent.get('monday')) +
       parseInt(sms.get('monday')) +
       parseInt(smsSent.get('monday')) +
-      parseInt(inperson.get('monday'));
+      parseInt(inperson.get('monday')) +
+      memberDayTotal('monday');
     var tuesdayTotal =
       parseInt(newLeads.get('tuesday')) +
       parseInt(intros.get('tuesday')) +
@@ -801,7 +919,8 @@ export class PDDailyReport extends Component {
       parseInt(emailSent.get('tuesday')) +
       parseInt(sms.get('tuesday')) +
       parseInt(smsSent.get('tuesday')) +
-      parseInt(inperson.get('tuesday'));
+      parseInt(inperson.get('tuesday')) +
+      memberDayTotal('tuesday');
     var wednesdayTotal =
       parseInt(newLeads.get('wednesday')) +
       parseInt(intros.get('wednesday')) +
@@ -813,7 +932,8 @@ export class PDDailyReport extends Component {
       parseInt(emailSent.get('wednesday')) +
       parseInt(sms.get('wednesday')) +
       parseInt(smsSent.get('wednesday')) +
-      parseInt(inperson.get('wednesday'));
+      parseInt(inperson.get('wednesday')) +
+      memberDayTotal('wednesday');
     var thursdayTotal =
       parseInt(newLeads.get('thursday')) +
       parseInt(intros.get('thursday')) +
@@ -825,7 +945,8 @@ export class PDDailyReport extends Component {
       parseInt(emailSent.get('thursday')) +
       parseInt(sms.get('thursday')) +
       parseInt(smsSent.get('thursday')) +
-      parseInt(inperson.get('thursday'));
+      parseInt(inperson.get('thursday')) +
+      memberDayTotal('thursday');
     var fridayTotal =
       parseInt(newLeads.get('friday')) +
       parseInt(intros.get('friday')) +
@@ -837,7 +958,8 @@ export class PDDailyReport extends Component {
       parseInt(emailSent.get('friday')) +
       parseInt(sms.get('friday')) +
       parseInt(smsSent.get('friday')) +
-      parseInt(inperson.get('friday'));
+      parseInt(inperson.get('friday')) +
+      memberDayTotal('friday');
     var saturdayTotal =
       parseInt(newLeads.get('saturday')) +
       parseInt(intros.get('saturday')) +
@@ -849,7 +971,8 @@ export class PDDailyReport extends Component {
       parseInt(emailSent.get('saturday')) +
       parseInt(sms.get('saturday')) +
       parseInt(smsSent.get('saturday')) +
-      parseInt(inperson.get('saturday'));
+      parseInt(inperson.get('saturday')) +
+      memberDayTotal('saturday');
     var sundayTotal =
       parseInt(newLeads.get('sunday')) +
       parseInt(intros.get('sunday')) +
@@ -861,7 +984,8 @@ export class PDDailyReport extends Component {
       parseInt(emailSent.get('sunday')) +
       parseInt(sms.get('sunday')) +
       parseInt(smsSent.get('sunday')) +
-      parseInt(inperson.get('sunday'));
+      parseInt(inperson.get('sunday')) +
+      memberDayTotal('sunday');
 
     leadsData.push({
       label: 'Total',
@@ -885,7 +1009,7 @@ export class PDDailyReport extends Component {
   }
 
   downloadCSV() {
-    const { leads, startOfWeek, endOfWeek } = this.state;
+    const { leads, members, startOfWeek, endOfWeek } = this.state;
     const days = [
       'Sunday',
       'Monday',
@@ -963,6 +1087,40 @@ export class PDDailyReport extends Component {
       });
     });
 
+    const memberContactMethodLabels = {
+      phone: 'Member Phone Calls',
+      email: 'Member Email Notes',
+      sms: 'Member SMS Notes',
+      in_person: 'Member In Person',
+    };
+    (members || []).forEach(member => {
+      const name = `${member.values['First Name'] || ''} ${member.values[
+        'Last Name'
+      ] || ''}`.trim();
+      let notesHistory = member.values['Notes History'];
+      if (!notesHistory) return;
+      try {
+        if (typeof notesHistory !== 'object')
+          notesHistory = JSON.parse(notesHistory);
+      } catch (e) {
+        return;
+      }
+      (Array.isArray(notesHistory) ? notesHistory : []).forEach(entry => {
+        const label = memberContactMethodLabels[entry['contactMethod']];
+        if (!label) return;
+        const d = moment(entry['contactDate']);
+        if (d.isBetween(startOfWeek, endOfWeek)) {
+          rows.push([
+            days[d.day()],
+            'Member',
+            name,
+            label,
+            entry['note'] || entry['notes'] || '',
+          ]);
+        }
+      });
+    });
+
     const header = rows[0];
     const dataRows = rows
       .slice(1)
@@ -995,7 +1153,12 @@ export class PDDailyReport extends Component {
   navigateReportPeriod(direction) {
     const newStart = moment(this.state.startOfWeek).add(direction, 'weeks');
     const newEnd = moment(this.state.endOfWeek).add(direction, 'weeks');
-    const data = this.getData(this.state.leads, newStart, newEnd);
+    const data = this.getData(
+      this.state.leads,
+      this.state.members,
+      newStart,
+      newEnd,
+    );
     this.setState({ startOfWeek: newStart, endOfWeek: newEnd, data });
   }
 
@@ -1016,7 +1179,8 @@ export class PDDailyReport extends Component {
 
   render() {
     const { data, columns } = this.state;
-    return this.props.leadsByDateLoading ? (
+    const { leadsByDateLoading, memberNotesLoaded } = this.props;
+    return leadsByDateLoading ? (
       <div style={{ margin: '10px' }}>
         <p>Loading PD Daily report ...</p>
         <ReactSpinner />{' '}
@@ -1053,6 +1217,20 @@ export class PDDailyReport extends Component {
             </div>
           </div>
         </div>
+        {!memberNotesLoaded && (
+          <div
+            style={{
+              margin: '8px 0',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              color: '#888',
+            }}
+          >
+            <ReactSpinner />
+            <span>Loading member notes...</span>
+          </div>
+        )}
         <div
           style={{
             display: 'flex',

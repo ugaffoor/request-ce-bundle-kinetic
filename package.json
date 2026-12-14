@@ -1,6 +1,6 @@
 {
   "name": "request-ce-bundle-kinetic",
-  "version": "2.7.16",
+  "version": "2.7.18",
   "private": true,
   "workspaces": [
     "packages/*"

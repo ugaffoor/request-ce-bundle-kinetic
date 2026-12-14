@@ -85,6 +85,7 @@ export class MemberFinancialStats extends Component {
       showRestoredMembers: false,
       showPendingFrozenMembers: false,
       showNewMembers: false,
+      showPendingRegistrationsMembers: false,
       showVariations: false,
       showFailed: false,
       historyLoaded: false,
@@ -1062,6 +1063,7 @@ export class MemberFinancialStats extends Component {
         unfrozen: { members: [], value: 0, billingValue: 0 },
         restored: { members: [], value: 0, billingValue: 0 },
         newMembers: { members: [], value: 0, billingValue: 0 },
+        pendingRegistrations: { members: [], value: 0, billingValue: 0 },
         variations: { members: [], value: 0, billingValue: 0 },
         failed: { members: [], value: 0, billingValue: 0 },
       };
@@ -1108,6 +1110,7 @@ export class MemberFinancialStats extends Component {
     let newMembers = [];
     let newMembersValue = 0;
     let newMembersBillingValue = 0;
+    let pendingRegistrations = [];
     let variations = [];
     let variationsValue = 0;
     let variationsBillingValue = 0;
@@ -1468,6 +1471,10 @@ export class MemberFinancialStats extends Component {
           );
         }
       }
+      if (member.values['Status'] === 'Pending Registration') {
+        pendingRegistrations[pendingRegistrations.length] = member;
+      }
+
       if (
         memberStatus === 'Active' ||
         memberStatus === 'Pending Freeze' ||
@@ -1638,6 +1645,11 @@ export class MemberFinancialStats extends Component {
         members: newMembers,
         value: newMembersValue,
         billingValue: newMembersBillingValue,
+      },
+      pendingRegistrations: {
+        members: pendingRegistrations,
+        value: 0,
+        billingValue: 0,
       },
       variations: {
         members: variations,
@@ -2195,6 +2207,8 @@ export class MemberFinancialStats extends Component {
     if (this.state.showUnFrozenMembers) return 'UnFrozen';
     if (this.state.showRestoredMembers) return 'Restored';
     if (this.state.showPendingFrozenMembers) return 'Pending Freezes';
+    if (this.state.showPendingRegistrationsMembers)
+      return 'Pending Registrations';
     if (this.state.showNewMembers) return 'New Members';
     if (this.state.showVariations) return 'Variations';
     if (this.state.showFailed) return 'Failed Payments';
@@ -2856,6 +2870,61 @@ export class MemberFinancialStats extends Component {
             </div>
             <div className="statItem">
               <div className="info">
+                <div className="label">Pending Registrations</div>
+                <div
+                  className="value"
+                  onClick={e =>
+                    this.setState({
+                      showAccountHolders: false,
+                      showTotalActiveMembers: false,
+                      showActiveMembers: false,
+                      showActiveNonPayingMembers: false,
+                      showActiveOrphanMembers: false,
+                      showActiveCashMembers: false,
+                      showActiveCashOverdueMembers: false,
+                      showCancellationsMembers: false,
+                      showPendingCancellationsMembers: false,
+                      showFrozenMembers: false,
+                      showUnFrozenMembers: false,
+                      showRestoredMembers: false,
+                      showPendingFrozenMembers: false,
+                      showPendingRegistrationsMembers: true,
+                      showNewMembers: false,
+                      showVariations: false,
+                      showFailed: false,
+                    })
+                  }
+                >
+                  {this.state.memberData.pendingRegistrations.members.length}
+                </div>
+              </div>
+              <div className="dollarValue" />
+              {this.state.showPendingRegistrationsMembers && (
+                <div className="members">
+                  <span
+                    className="closeMembers"
+                    onClick={e =>
+                      this.setState({
+                        showPendingRegistrationsMembers: false,
+                      })
+                    }
+                  >
+                    <CrossIcon className="icon icon-svg" />
+                  </span>
+                  <ReactTable
+                    columns={this.getMemberTableColumns()}
+                    data={this.getMemberTableData(
+                      this.state.memberData.pendingRegistrations.members,
+                      this.state.billingCustomers,
+                    )}
+                    defaultPageSize={1}
+                    showPagination={false}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="statItem">
+              <div className="info">
                 <div className="label">New Members</div>
                 <div
                   className="value"
@@ -2872,6 +2941,7 @@ export class MemberFinancialStats extends Component {
                       showPendingCancellationsMembers: false,
                       showFrozenMembers: false,
                       showPendingFrozenMembers: false,
+                      showPendingRegistrationsMembers: false,
                       showNewMembers: true,
                       showVariations: false,
                       showFailed: false,

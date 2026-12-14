@@ -1218,6 +1218,19 @@ export function memberStatusInDates(member, fromDate, toDate, returnStatus) {
       return 0;
     });
 
+    // If the member is currently Inactive and was modified within the range,
+    // they became inactive during this period — override history.
+    if (member['values']['Status'] === 'Inactive') {
+      const updatedAt = member['updatedAt'] || member['values']['updatedAt'];
+      if (
+        updatedAt &&
+        moment(updatedAt).isSameOrAfter(fromDate, 'day') &&
+        moment(updatedAt).isSameOrBefore(toDate, 'day')
+      ) {
+        return 'Inactive';
+      }
+    }
+
     // Find the most recent entry that changed status within the date range
     for (var i = statusHistorySorted.length - 1; i >= 0; i--) {
       const entryDate = moment(statusHistorySorted[i]['date'], dateFormats);

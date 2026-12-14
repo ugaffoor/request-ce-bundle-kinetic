@@ -259,6 +259,7 @@ export function* fetchMemberAppSettingsTask() {
     membershipFeesMap = membershipFeesMap.set(
       membershipFeesSubmissions[i].values['Program'],
       {
+        id: membershipFeesSubmissions[i].id,
         program: membershipFeesSubmissions[i].values['Program'],
         info: membershipFeesSubmissions[i].values['Info'],
         fee: membershipFeesSubmissions[i].values['Fee'],
@@ -429,6 +430,13 @@ export function* fetchMemberAppSettingsTask() {
       { attributes: space.attributes },
       'POS Service URL',
       'http://localhost:8081/billingservice/processPOS',
+    );
+  }
+  if (false) {
+    setAttributeValue(
+      { attributes: space.attributes },
+      'Bambora Stripe Migration',
+      'YES',
     );
   }
   yield put(actions.setAppSettings(appSettings));

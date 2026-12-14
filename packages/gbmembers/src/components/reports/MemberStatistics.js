@@ -239,7 +239,31 @@ export class MemberStatistics extends Component {
         toDate,
         true,
       );
-      if (memberStatus === 'Active') {
+      const isStartedMain =
+        member.values['Status'] !== 'Inactive' &&
+        member.values['Non Paying'] !== 'YES' &&
+        member.values['Billing Payment Type'] !== 'Cash' &&
+        (member.values['Billing Parent Member'] === null ||
+          member.values['Billing Parent Member'] === undefined ||
+          member.values['Billing Parent Member'] === '') &&
+        (((member.values['Billing Customer Reference'] === null ||
+          member.values['Billing Customer Reference'] === undefined ||
+          member.values['Billing Customer Reference'] === '') &&
+          member.migrationForm !== undefined &&
+          member.migrationForm.coreState !== 'Submitted') ||
+          (member.migrationForm !== undefined &&
+            member.migrationForm.form.slug ===
+              getAttributeValue(
+                this.props.space,
+                'Billing Company',
+              ).toLowerCase() +
+                '-remote-registration' &&
+            member.migrationForm.coreState === 'Submitted' &&
+            member.values['Biller Migrated'] !== 'YES'));
+      if (
+        memberStatus === 'Active' ||
+        memberStatus === 'Pending Registration'
+      ) {
         if (previousMemberStatus === 'Frozen') {
           unfrozen[unfrozen.length] = member;
         } else if (previousMemberStatus === 'Inactive') {
@@ -250,6 +274,7 @@ export class MemberStatistics extends Component {
         if (
           member.values['Billing Payment Type'] === 'Cash' &&
           member.values['Non Paying'] !== 'YES' &&
+          !isStartedMain &&
           moment(member.values['Billing Cash Term Start Date']).isBefore(
             toDate,
           ) &&
@@ -269,8 +294,12 @@ export class MemberStatistics extends Component {
             !isOrphan &&
             (member.values['Non Paying'] === null ||
               member.values['Non Paying'] === undefined) &&
-            member.values['Non Paying'] !== 'YES'
+            member.values['Non Paying'] !== 'YES' &&
+            !isStartedMain
           ) {
+            activeMembers[activeMembers.length] = member;
+          }
+          if (memberStatus === 'Pending Registration') {
             activeMembers[activeMembers.length] = member;
           }
         }
@@ -307,27 +336,6 @@ export class MemberStatistics extends Component {
       if (memberStatus === 'Pending Cancellation') {
         pendingCancellations[pendingCancellations.length] = member;
       }
-      const isStartedMain =
-        member.values['Status'] !== 'Inactive' &&
-        member.values['Non Paying'] !== 'YES' &&
-        member.values['Billing Payment Type'] !== 'Cash' &&
-        (member.values['Billing Parent Member'] === null ||
-          member.values['Billing Parent Member'] === undefined ||
-          member.values['Billing Parent Member'] === '') &&
-        (((member.values['Billing Customer Reference'] === null ||
-          member.values['Billing Customer Reference'] === undefined ||
-          member.values['Billing Customer Reference'] === '') &&
-          member.migrationForm !== undefined &&
-          member.migrationForm.coreState !== 'Submitted') ||
-          (member.migrationForm !== undefined &&
-            member.migrationForm.form.slug ===
-              getAttributeValue(
-                this.props.space,
-                'Billing Company',
-              ).toLowerCase() +
-                '-remote-registration' &&
-            member.migrationForm.coreState === 'Submitted' &&
-            member.values['Biller Migrated'] !== 'YES'));
       if (memberStatus === 'Pending Registration' || isStartedMain) {
         pendingRegistrations[pendingRegistrations.length] = member;
       }
@@ -363,10 +371,8 @@ export class MemberStatistics extends Component {
       ...nonpayingMembers,
       ...activeCashMembers,
       ...orphanMembers,
-      ...casualMembers,
       ...pendingFrozen,
       ...pendingCancellations,
-      ...pendingRegistrations,
     ];
     const maleMembers = totalActiveMembers.filter(
       m => m.values['Gender'] === 'Male',
@@ -863,21 +869,21 @@ export class MemberStatistics extends Component {
       ...(allowCash
         ? [{ label: '-- Active Cash', members: md.activeCashMembers.members }]
         : []),
-      ...(md.casualMembers.members.length > 0
-        ? [{ label: '-- Active Casual', members: md.casualMembers.members }]
-        : []),
       { label: '-- Active Orphan', members: md.orphanMembers.members },
       { label: '-- Pending Freezes', members: md.pendingFrozen.members },
       {
         label: '-- Pending Cancellations',
         members: md.pendingCancellations.members,
       },
+      { label: 'Active Account Holders', members: md.accountHolders.members },
+      { label: 'New Members', members: md.newMembers.members },
       {
         label: '-- Pending Registrations',
         members: md.pendingRegistrations.members,
       },
-      { label: 'Active Account Holders', members: md.accountHolders.members },
-      { label: 'New Members', members: md.newMembers.members },
+      ...(md.casualMembers.members.length > 0
+        ? [{ label: '-- Active Casual', members: md.casualMembers.members }]
+        : []),
       { label: 'Frozen', members: md.frozen.members },
       { label: 'Cancellations', members: md.cancellations.members },
       { label: 'UnFrozen', members: md.unfrozen.members },
@@ -1594,42 +1600,6 @@ export class MemberStatistics extends Component {
                   </div>
                 </div>
               )}
-              {this.state.memberData.casualMembers.members.length > 0 && (
-                <div className="statLine statChild">
-                  <div className="statLabel">-- Active Casual</div>
-                  <div
-                    className="statCount"
-                    onClick={e =>
-                      this.setState({
-                        showActiveCasualMembers: true,
-                        showActiveOrphanMembers: false,
-                        showActiveMembers: false,
-                        showTotalActiveMembers: false,
-                        showMaleMembers: false,
-                        showFemaleMembers: false,
-                        showOtherMembers: false,
-                        showKidsMembers: false,
-                        showKidsMaleMembers: false,
-                        showKidsFemaleMembers: false,
-                        showKidsOtherMembers: false,
-                        showActiveNonPayingMembers: false,
-                        showActiveCashMembers: false,
-                        showAccountHolders: false,
-                        showCancellationsMembers: false,
-                        showPendingCancellationsMembers: false,
-                        showPendingRegistrationsMembers: false,
-                        showFrozenMembers: false,
-                        showUnFrozenMembers: false,
-                        showRestoredMembers: false,
-                        showPendingFrozenMembers: false,
-                        showNewMembers: false,
-                      })
-                    }
-                  >
-                    {this.state.memberData.casualMembers.members.length}
-                  </div>
-                </div>
-              )}
               <div className="statLine statChild">
                 <div className="statLabel">-- Active Orphan</div>
                 <div
@@ -1732,40 +1702,6 @@ export class MemberStatistics extends Component {
                   {this.state.memberData.pendingCancellations.members.length}
                 </div>
               </div>
-              <div className="statLine statChild">
-                <div className="statLabel">-- Pending Registrations</div>
-                <div
-                  className="statCount"
-                  onClick={e =>
-                    this.setState({
-                      showPendingRegistrationsMembers: true,
-                      showPendingCancellationsMembers: false,
-                      showActiveMembers: false,
-                      showTotalActiveMembers: false,
-                      showMaleMembers: false,
-                      showFemaleMembers: false,
-                      showOtherMembers: false,
-                      showKidsMembers: false,
-                      showKidsMaleMembers: false,
-                      showKidsFemaleMembers: false,
-                      showKidsOtherMembers: false,
-                      showActiveNonPayingMembers: false,
-                      showActiveCasualMembers: false,
-                      showActiveOrphanMembers: false,
-                      showActiveCashMembers: false,
-                      showAccountHolders: false,
-                      showCancellationsMembers: false,
-                      showFrozenMembers: false,
-                      showUnFrozenMembers: false,
-                      showRestoredMembers: false,
-                      showPendingFrozenMembers: false,
-                      showNewMembers: false,
-                    })
-                  }
-                >
-                  {this.state.memberData.pendingRegistrations.members.length}
-                </div>
-              </div>
               <div className="statLine">
                 <div className="statLabel">Active Account Holders</div>
                 <div
@@ -1834,6 +1770,76 @@ export class MemberStatistics extends Component {
                   {this.state.memberData.newMembers.members.length}
                 </div>
               </div>
+              <div className="statLine">
+                <div className="statLabel">Pending Registrations</div>
+                <div
+                  className="statCount"
+                  onClick={e =>
+                    this.setState({
+                      showPendingRegistrationsMembers: true,
+                      showPendingCancellationsMembers: false,
+                      showActiveMembers: false,
+                      showTotalActiveMembers: false,
+                      showMaleMembers: false,
+                      showFemaleMembers: false,
+                      showOtherMembers: false,
+                      showKidsMembers: false,
+                      showKidsMaleMembers: false,
+                      showKidsFemaleMembers: false,
+                      showKidsOtherMembers: false,
+                      showActiveNonPayingMembers: false,
+                      showActiveCasualMembers: false,
+                      showActiveOrphanMembers: false,
+                      showActiveCashMembers: false,
+                      showAccountHolders: false,
+                      showCancellationsMembers: false,
+                      showFrozenMembers: false,
+                      showUnFrozenMembers: false,
+                      showRestoredMembers: false,
+                      showPendingFrozenMembers: false,
+                      showNewMembers: false,
+                    })
+                  }
+                >
+                  {this.state.memberData.pendingRegistrations.members.length}
+                </div>
+              </div>
+              {this.state.memberData.casualMembers.members.length > 0 && (
+                <div className="statLine">
+                  <div className="statLabel">Active Casual</div>
+                  <div
+                    className="statCount"
+                    onClick={e =>
+                      this.setState({
+                        showActiveCasualMembers: true,
+                        showActiveOrphanMembers: false,
+                        showActiveMembers: false,
+                        showTotalActiveMembers: false,
+                        showMaleMembers: false,
+                        showFemaleMembers: false,
+                        showOtherMembers: false,
+                        showKidsMembers: false,
+                        showKidsMaleMembers: false,
+                        showKidsFemaleMembers: false,
+                        showKidsOtherMembers: false,
+                        showActiveNonPayingMembers: false,
+                        showActiveCashMembers: false,
+                        showAccountHolders: false,
+                        showCancellationsMembers: false,
+                        showPendingCancellationsMembers: false,
+                        showPendingRegistrationsMembers: false,
+                        showFrozenMembers: false,
+                        showUnFrozenMembers: false,
+                        showRestoredMembers: false,
+                        showPendingFrozenMembers: false,
+                        showNewMembers: false,
+                      })
+                    }
+                  >
+                    {this.state.memberData.casualMembers.members.length}
+                  </div>
+                </div>
+              )}
               <div className="statLine">
                 <div className="statLabel">Frozen</div>
                 <div
