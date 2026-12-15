@@ -139,6 +139,9 @@ export class Conversations extends Component {
     // than dropping the user on "select a conversation".
     this.state = {
       selectedId: routeConversationId(props),
+      // Set by clicking a thread in the list: the list then shows only that
+      // thread until the X, or a click anywhere outside it, lifts it.
+      focused: false,
       reply: '',
       kind: CONVERSATION_KINDS.ALL,
       search: '',
@@ -183,6 +186,7 @@ export class Conversations extends Component {
   }
 
   componentWillUnmount() {
+    document.removeEventListener('click', this.leaveFocusOnOutsideClick);
     if (this.stopProgramManagers) {
       this.stopProgramManagers();
       this.stopProgramManagers = null;
@@ -236,6 +240,7 @@ export class Conversations extends Component {
   }
 
   componentDidMount() {
+    document.addEventListener('click', this.leaveFocusOnOutsideClick);
     if (this.state.selectedId) {
       this.props.subscribeMessages({ conversationId: this.state.selectedId });
     }
@@ -255,9 +260,10 @@ export class Conversations extends Component {
       if (!this.threadEnd) {
         return;
       }
-      if (this.props.embedded) {
-        // scrollIntoView would scroll the pop-up and the page as well.
-        const thread = this.threadEnd.parentNode;
+      const thread = this.threadEnd.parentNode;
+      if (this.props.embedded || thread.scrollHeight > thread.clientHeight) {
+        // A thread with its own scrollbar: scrollIntoView would also scroll
+        // the pop-up or the page.
         thread.scrollTop = thread.scrollHeight;
       } else {
         this.threadEnd.scrollIntoView({ block: 'end' });
@@ -815,6 +821,21 @@ export class Conversations extends Component {
 
   selectConversation = conversation => {
     this.openConversation(conversation.id);
+    this.setState({ focused: true });
+  };
+
+  // The chat panel counts as part of the focused thread, so typing a reply
+  // does not end the focus.
+  leaveFocusOnOutsideClick = e => {
+    if (
+      this.state.focused &&
+      !(
+        e.target.closest &&
+        e.target.closest('.conversation-item.active, .conversation-focus-keep')
+      )
+    ) {
+      this.setState({ focused: false });
+    }
   };
 
   /**
@@ -865,6 +886,10 @@ export class Conversations extends Component {
       .filter(conversation => this.matchesSearch(conversation, membersById))
       .filter(
         conversation =>
+          !this.state.focused || conversation.id === this.state.selectedId,
+      )
+      .filter(
+        conversation =>
           !this.state.billingOwnersOnly ||
           involvesBillingOwner(
             conversation,
@@ -898,8 +923,22 @@ export class Conversations extends Component {
 
     return (
       <React.Fragment>
-        {this.renderKindFilter()}
-        {this.renderSearch()}
+        {this.state.focused ? (
+          <button
+            type="button"
+            className="close mb-2"
+            aria-label="Show all conversations"
+            title="Show all conversations"
+            onClick={() => this.setState({ focused: false })}
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
+        ) : (
+          <React.Fragment>
+            {this.renderKindFilter()}
+            {this.renderSearch()}
+          </React.Fragment>
+        )}
         <ul className="list-group">
           {sorted.map(conversation => {
             // Groups are named after the group, so the sender of the latest
@@ -1927,14 +1966,14 @@ export class Conversations extends Component {
             <div className="conversationsHeader">
               <h4 className="title">Messages</h4>
             </div>
-            <div className="row conversationsBody">
+            <div className="row conversationsBody conversationsSplit">
               <div className="col-md-4">
                 <div className="conversationsSection">
                   <h4>Conversations</h4>
                   {this.renderList(membersById)}
                 </div>
               </div>
-              <div className="col-md-8">
+              <div className="col-md-8 conversation-focus-keep">
                 <div className="conversationsSection">
                   <h4>Chat</h4>
                   {this.state.selectedId && this.renderThreadActions()}

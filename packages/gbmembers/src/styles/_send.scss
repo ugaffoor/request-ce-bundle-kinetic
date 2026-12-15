@@ -418,6 +418,36 @@ tr.conversation-row {
   }
 }
 
+// The Messages page: the list and the chat are two panes of the same height,
+// each scrolling on its own, so a long chat never stretches the list and a long
+// list never pushes the reply box off screen. Stacked on a narrow screen, they
+// go back to flowing down the page.
+@media (min-width: 768px) {
+  .conversationsSplit {
+    height: calc(100vh - 220px);
+    min-height: 460px;
+
+    > [class*='col-'] {
+      height: 100%;
+    }
+    .conversationsSection {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    > .col-md-4 .conversationsSection {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    > .col-md-8 .conversation-thread {
+      flex: 1;
+      min-height: 120px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
+}
+
 // What the next send answers, shown above the reply box: the quote as it
 // will appear in the thread, with a close control to change your mind.
 .composer-reply {
