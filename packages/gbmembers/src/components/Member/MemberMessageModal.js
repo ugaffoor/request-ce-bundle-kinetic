@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ModalContainer, ModalDialog } from 'react-modal-dialog-react16';
 import { ConversationsContainer } from '../send/Conversations';
 import { inlineStyle } from './SMSModalContainer';
@@ -13,26 +13,43 @@ import { inlineStyle } from './SMSModalContainer';
  * behave exactly as they do on the full page, because they are the same
  * code.
  */
-export const MemberMessageModal = ({ memberItem, onClose }) => (
-  <div>
-    <ModalContainer zIndex={1030}>
-      <ModalDialog
-        onClose={onClose}
-        style={inlineStyle}
-        dismissOnBackgroundClick={false}
-        className="smsDialog conversationDialog"
-      >
-        {/* Laid out like the Messages page: the member's name in the dark
-            tab, the chat below it on the grey band. */}
-        <div className="conversationsPage conversationsPopup">
-          <div className="conversationsHeader">
-            <h4 className="title">
-              {memberItem.values['First Name']} {memberItem.values['Last Name']}
-            </h4>
+export const MemberMessageModal = ({ memberItem, onClose }) => {
+  // The profile behind the pop-up stays put while it is open.
+  useEffect(() => {
+    const page = document.documentElement;
+    const overflow = page.style.overflow;
+    page.style.overflow = 'hidden';
+    return () => {
+      page.style.overflow = overflow;
+    };
+  }, []);
+
+  return (
+    <div>
+      <ModalContainer zIndex={1030}>
+        <ModalDialog
+          onClose={onClose}
+          // 'auto', so the pop-up only scrolls on a screen too short to hold
+          // the reply box; otherwise the chat is the one thing that scrolls.
+          // Most of the screen, centred, to give the chat the room.
+          style={{
+            ...inlineStyle,
+            top: '7%',
+            left: '15%',
+            width: '70%',
+            height: '86%',
+            overflowY: 'auto',
+          }}
+          dismissOnBackgroundClick={false}
+          className="smsDialog conversationDialog"
+        >
+          {/* Laid out like the Messages page, without its name tab, so the
+              chat gets the height. */}
+          <div className="conversationsPage conversationsPopup">
+            <ConversationsContainer memberId={memberItem.id} embedded />
           </div>
-          <ConversationsContainer memberId={memberItem.id} embedded />
-        </div>
-      </ModalDialog>
-    </ModalContainer>
-  </div>
-);
+        </ModalDialog>
+      </ModalContainer>
+    </div>
+  );
+};

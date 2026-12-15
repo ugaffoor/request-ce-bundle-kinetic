@@ -390,15 +390,31 @@ tr.conversation-row {
   color: $gray;
 }
 
-// The conversation inside the profile's Message pop-up. The thread scrolls
-// on its own, so the reply box stays in view however long the history runs
-// -- scrolling the whole pop-up would push it below the fold on every open.
-.conversation-embedded {
-  margin-top: 10px;
+// The conversation inside the profile's Message pop-up. The thread takes the
+// height left over and is the only thing that scrolls, so the reply box stays
+// in view however long the history runs.
+.conversationsPopup {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
 
+.conversation-embedded,
+.conversation-embedded .conversationsSection {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.conversation-embedded {
   .conversation-thread {
-    max-height: 50vh;
+    flex: 1;
+    // Still readable on a short screen, where the pop-up scrolls instead.
+    min-height: 120px;
     overflow-y: auto;
+    // Reaching either end does not carry the scroll on to what is behind.
+    overscroll-behavior: contain;
   }
 }
 
@@ -511,10 +527,23 @@ tr.conversation-row {
   }
 }
 
-// The profile's Message pop-up: its name tab starts clear of the close
-// control in the corner.
-.conversationsPopup .conversationsHeader {
-  margin-top: 24px;
+// The profile's Message pop-up: kept clear of the close control in the
+// corner, and tightly padded so the chat gets the height.
+.conversationsPopup {
+  padding-left: 30px;
+  .conversation-embedded.conversationsBody {
+    margin: 0;
+    padding: 8px 5px;
+    // Square corner again: there is no name tab for it to join.
+    border-radius: 10px;
+  }
+  .conversationsSection {
+    padding: 8px 10px;
+  }
+  // !important to beat Bootstrap's .mt-3 on the reply box.
+  .form-group {
+    margin: 8px 0 0 !important;
+  }
 }
 
 // Remove from my list and Delete for everyone, above a chat: the same buttons

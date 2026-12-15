@@ -248,7 +248,14 @@ export class Conversations extends Component {
    */
   scrollToNewest() {
     window.requestAnimationFrame(() => {
-      if (this.threadEnd) {
+      if (!this.threadEnd) {
+        return;
+      }
+      if (this.props.embedded) {
+        // scrollIntoView would scroll the pop-up and the page as well.
+        const thread = this.threadEnd.parentNode;
+        thread.scrollTop = thread.scrollHeight;
+      } else {
         this.threadEnd.scrollIntoView({ block: 'end' });
       }
     });
@@ -686,7 +693,7 @@ export class Conversations extends Component {
           id="conversation-reply"
           ref={element => (this.replyBox = element)}
           className="form-control"
-          rows="3"
+          rows={this.props.embedded ? 2 : 3}
           value={this.state.reply}
           // Enter is a new line, as in any text box -- only the Send button
           // sends, so a message is never sent half-written by a stray key.
@@ -1251,43 +1258,67 @@ export class Conversations extends Component {
    * who can see the thread. Nothing for a 1:1 -- the list already names the
    * one other person.
    */
+  hasGroupHeader(conversation) {
+    return (
+      !!conversation &&
+      !!(
+        conversation.isGroup ||
+        conversation.isAnnouncementReply ||
+        conversation.isSharedOneToOne
+      )
+    );
+  }
+
   renderGroupHeader(membersById) {
     const conversation = this.getSelectedConversation();
-    if (
-      !conversation ||
-      (!conversation.isGroup &&
-        !conversation.isAnnouncementReply &&
-        !conversation.isSharedOneToOne)
-    ) {
+    if (!this.hasGroupHeader(conversation)) {
       return null;
     }
+
+    // In the pop-up the thread's buttons share a line with what says why the
+    // thread exists, or with its title where nothing does.
+    const actions = this.props.embedded ? this.renderThreadActions() : null;
+    const beside = line => (
+      <div className="d-flex flex-wrap align-items-center justify-content-between">
+        {line}
+        {actions}
+      </div>
+    );
+    const title = (
+      <h5 className="mb-1">{conversationTitle(conversation, membersById)}</h5>
+    );
 
     const participantIds = conversation.participantIds || [];
     const showNames = this.state.participantsShownFor === conversation.id;
 
     return (
       <div className="mb-3">
-        <h5 className="mb-1">{conversationTitle(conversation, membersById)}</h5>
+        {conversation.isSharedOneToOne || conversation.isAnnouncementReply
+          ? title
+          : beside(title)}
         {/* Says why the thread exists: without it, a member's name above a
             row of staff reads like an ordinary group. */}
-        {conversation.isAnnouncementReply && (
-          <div className="mb-1">
-            <span className="badge badge-info">Announcement reply</span>{' '}
-            <small className="text-muted">
-              Replied to an announcement. Everyone below can see and answer.
-            </small>
-          </div>
-        )}
-        {conversation.isSharedOneToOne && (
-          <div className="mb-1">
-            <span className="badge badge-success">
-              {SHARED_ONE_TO_ONE_LABEL}
-            </span>{' '}
-            <small className="text-muted">
-              Every program manager is in it. Everyone below can see and answer.
-            </small>
-          </div>
-        )}
+        {conversation.isAnnouncementReply &&
+          beside(
+            <div className="mb-1">
+              <span className="badge badge-info">Announcement reply</span>{' '}
+              <small className="text-muted">
+                Replied to an announcement. Everyone below can see and answer.
+              </small>
+            </div>,
+          )}
+        {conversation.isSharedOneToOne &&
+          beside(
+            <div className="mb-1">
+              <span className="badge badge-success">
+                {SHARED_ONE_TO_ONE_LABEL}
+              </span>{' '}
+              <small className="text-muted">
+                Every program manager is in it. Everyone below can see and
+                answer.
+              </small>
+            </div>,
+          )}
         <div className="mb-1">
           <small className="text-muted">
             {participantCountLabel(participantIds.length)}
@@ -1414,12 +1445,13 @@ export class Conversations extends Component {
       return null;
     }
     const busy = this.props.deletingId === conversation.id;
+    const size = this.props.embedded ? ' btn-sm' : '';
     return (
       // The same buttons as Send; deleting for everyone in red.
       <div className="text-right mb-2 conversation-actions">
         <button
           type="button"
-          className="btn btn-primary"
+          className={`btn btn-primary${size}`}
           onClick={this.removeConversation}
         >
           Remove from my list
@@ -1431,7 +1463,7 @@ export class Conversations extends Component {
         {!conversation.isAnnouncementThread && (
           <button
             type="button"
-            className="btn btn-primary conversation-delete"
+            className={`btn btn-primary conversation-delete${size}`}
             disabled={busy}
             onClick={this.deleteConversationForEveryone}
           >
@@ -1556,7 +1588,7 @@ export class Conversations extends Component {
   renderDraftThread(membersById) {
     return (
       <React.Fragment>
-        {/* The pop-up already names them in its heading. */}
+        {/* The pop-up is opened from their own profile, so goes unnamed. */}
         {!this.props.embedded && (
           <h5 className="mb-3">
             {participantName(this.state.draftMemberId, membersById)}
@@ -1871,7 +1903,6 @@ export class Conversations extends Component {
         // grey band and white Chat section as the Messages page.
         <div className="conversation-embedded conversationsBody">
           <div className="conversationsSection">
-            <h4>Chat</h4>
             {this.renderMemberThreadBody(membersById)}
           </div>
         </div>
@@ -1964,7 +1995,14 @@ export class Conversations extends Component {
    * so both behave identically.
    */
   renderMemberThreadBody(membersById) {
-    const { loading, error } = this.props;
+    const { loading, error, messagesLoading, messagesError } = this.props;
+    // The group header draws the pop-up's buttons itself, when it is shown.
+    const inHeader =
+      this.props.embedded &&
+      !this.state.draftMemberId &&
+      !messagesLoading &&
+      !messagesError &&
+      this.hasGroupHeader(this.getSelectedConversation());
 
     return (
       <React.Fragment>
@@ -1979,7 +2017,7 @@ export class Conversations extends Component {
         ) : (
           this.state.selectedId && (
             <React.Fragment>
-              {this.renderThreadActions()}
+              {!inHeader && this.renderThreadActions()}
               {this.renderThread(membersById)}
               {this.renderComposer()}
             </React.Fragment>
