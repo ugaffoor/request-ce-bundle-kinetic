@@ -136,13 +136,6 @@ export class MemberActivityReport extends Component {
       this.currencySymbol = getCurrency(currency)['symbol'];
     }
 
-    if (getAttributeValue(this.props.space, 'PaySmart SubAccount') === 'YES') {
-      this.columns.push({
-        title: 'Use Sub Account',
-        field: 'useSubAccount',
-      });
-    }
-
     const dateSorter = function(a, b, aRow, bRow, column, dir) {
       const fmt = moment.localeData().longDateFormat('L');
       const ma = moment(a, fmt);
@@ -322,6 +315,13 @@ export class MemberActivityReport extends Component {
       this.allColumns.push({
         title: 'TAX ID',
         field: 'taxid',
+      });
+    }
+
+    if (getAttributeValue(this.props.space, 'PaySmart SubAccount') === 'YES') {
+      this.allColumns.push({
+        title: 'Use Sub Account',
+        field: 'useSubAccount',
       });
     }
 
