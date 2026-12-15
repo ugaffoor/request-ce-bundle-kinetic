@@ -1012,7 +1012,17 @@ export class NewConversation extends Component {
                   >
                     {this.props.sending ? 'Sending...' : 'Send'}
                   </button>
-                  <NavLink to="/Send" className="btn btn-link">
+                  {/* Back to the Messages page when opened from it. */}
+                  <NavLink
+                    to={
+                      new URLSearchParams(
+                        this.props.location ? this.props.location.search : '',
+                      ).get('from') === 'Conversations'
+                        ? '/Conversations'
+                        : '/Send'
+                    }
+                    className="btn btn-link"
+                  >
                     Cancel
                   </NavLink>
                 </div>

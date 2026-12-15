@@ -1974,7 +1974,15 @@ export class Conversations extends Component {
             <div className="row conversationsBody conversationsSplit">
               <div className="col-md-4">
                 <div className="conversationsSection">
-                  <h4>Conversations</h4>
+                  <h4 className="d-flex align-items-center justify-content-between">
+                    Conversations
+                    <NavLink
+                      to="/NewConversation?from=Conversations"
+                      className="btn btn-primary btn-sm"
+                    >
+                      New Message
+                    </NavLink>
+                  </h4>
                   {this.renderList(membersById)}
                 </div>
               </div>
