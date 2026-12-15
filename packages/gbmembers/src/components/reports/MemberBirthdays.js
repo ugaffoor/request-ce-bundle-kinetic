@@ -113,7 +113,11 @@ export class MemberBirthdays extends Component {
         accessor: 'dob',
         Header: 'Age',
         Cell: props => {
-          return moment().year() - moment(props.original.dob).year();
+          const dob = moment(props.original.dob);
+          const now = moment().startOf('day');
+          let next = dob.clone().year(now.year());
+          if (next.isBefore(now, 'day')) next.add(1, 'year');
+          return next.year() - dob.year();
         },
       },
       {
@@ -134,7 +138,13 @@ export class MemberBirthdays extends Component {
       row.push(
         element['name'],
         moment(element['dob']).format('Do MMM'),
-        moment().year() - moment(element['dob']).year(),
+        (() => {
+          const dob = moment(element['dob']);
+          const now = moment().startOf('day');
+          let next = dob.clone().year(now.year());
+          if (next.isBefore(now, 'day')) next.add(1, 'year');
+          return next.year() - dob.year();
+        })(),
         element['status'],
       );
       download.push(row);
