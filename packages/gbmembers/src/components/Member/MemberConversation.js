@@ -1,10 +1,10 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { push } from 'connected-react-router';
 import ReactTable from 'react-table';
 import ReactSpinner from 'react16-spinjs';
 import moment from 'moment';
 import { email_sent_date_format } from '../leads/LeadsUtils';
+import { MemberMessageModal } from './MemberMessageModal';
 import { actions as conversationActions } from '../../redux/modules/conversations';
 import { initialiseFirebase } from '../../lib/firebase';
 import {
@@ -31,7 +31,6 @@ const mapDispatchToProps = {
   subscribeConversations: conversationActions.subscribeConversations,
   unsubscribeConversations: conversationActions.unsubscribeConversations,
   setConversationsError: conversationActions.setConversationsError,
-  push,
 };
 
 // What each kind of thread is called in the Type column.
@@ -57,7 +56,7 @@ const involves = (conversation, memberId) =>
  * The member's message history on their profile, between Requests and Emails
  * Sent: every thread involving them -- one-to-one messages, groups,
  * broadcasts and announcements -- newest first, with the latest message in
- * each. Read-only: no Send here. A row opens the thread on the Messages page.
+ * each. A row opens its thread in the Message pop-up.
  *
  * Only threads the signed-in staff member may read are listed. firestore.rules
  * lets staff read the threads they are in, plus their school's announcements
@@ -70,6 +69,8 @@ export class MemberConversation extends Component {
     this.state = {
       // The signed-in Firebase uid: who "You" is in the list.
       viewerId: null,
+      // The thread open in the pop-up.
+      openId: null,
     };
   }
 
@@ -117,8 +118,7 @@ export class MemberConversation extends Component {
     this.props.unsubscribeConversations();
   }
 
-  openThread = conversation =>
-    this.props.push(`/kapps/gbmembers/Conversations/${conversation.id}`);
+  openThread = conversation => this.setState({ openId: conversation.id });
 
   // A row opens its thread.
   rowProps = (state, rowInfo) =>
@@ -237,6 +237,15 @@ export class MemberConversation extends Component {
           <span style={{ width: '100%' }}>
             <h3>Messages</h3>
             {this.renderBody()}
+            {/* Outside renderBody: the pop-up re-subscribes the list, and the
+                spinner shown meanwhile must not close it. */}
+            {this.state.openId && (
+              <MemberMessageModal
+                memberItem={this.props.memberItem}
+                conversationId={this.state.openId}
+                onClose={() => this.setState({ openId: null })}
+              />
+            )}
           </span>
         </div>
       </div>

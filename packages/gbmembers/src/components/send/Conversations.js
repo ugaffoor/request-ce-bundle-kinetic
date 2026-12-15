@@ -239,6 +239,10 @@ export class Conversations extends Component {
     if (this.state.selectedId) {
       this.props.subscribeMessages({ conversationId: this.state.selectedId });
     }
+    // Opened here rather than as the initial state, so it is marked as read.
+    if (this.props.conversationId) {
+      this.openConversation(this.props.conversationId);
+    }
     this.openRoutedMember();
   }
 
@@ -2012,6 +2016,10 @@ export class Conversations extends Component {
             <div>{error}</div>
           </div>
         )}
+        {this.props.conversationId &&
+          !this.state.selectedId && (
+            <p className="text-muted">This thread has been removed.</p>
+          )}
         {loading && !error ? (
           <ReactSpinner />
         ) : (

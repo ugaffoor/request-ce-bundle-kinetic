@@ -13,7 +13,12 @@ import { inlineStyle } from './SMSModalContainer';
  * behave exactly as they do on the full page, because they are the same
  * code.
  */
-export const MemberMessageModal = ({ memberItem, onClose }) => {
+export const MemberMessageModal = ({
+  memberItem,
+  // A particular thread to show; without one, the chat with the member.
+  conversationId,
+  onClose,
+}) => {
   // The profile behind the pop-up stays put while it is open.
   useEffect(() => {
     const page = document.documentElement;
@@ -46,7 +51,11 @@ export const MemberMessageModal = ({ memberItem, onClose }) => {
           {/* Laid out like the Messages page, without its name tab, so the
               chat gets the height. */}
           <div className="conversationsPage conversationsPopup">
-            <ConversationsContainer memberId={memberItem.id} embedded />
+            <ConversationsContainer
+              memberId={conversationId ? null : memberItem.id}
+              conversationId={conversationId}
+              embedded
+            />
           </div>
         </ModalDialog>
       </ModalContainer>
