@@ -1538,7 +1538,8 @@ export class Conversations extends Component {
         <span>
           This deletes the <strong>entire message thread</strong> and every
           message in it, for everyone in it &mdash; in GB Members and in the BJJ
-          Members app. Nothing is left behind, and it cannot be undone.
+          Members app. It cannot be undone. A copy is kept for security review
+          only.
         </span>
       </span>,
       'Delete for everyone',
