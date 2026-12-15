@@ -1492,13 +1492,17 @@ export class Conversations extends Component {
     return (
       // The same buttons as Send; deleting for everyone in red.
       <div className="text-right mb-2 conversation-actions">
-        <button
-          type="button"
-          className={`btn btn-primary${size}`}
-          onClick={this.removeConversation}
-        >
-          Remove from my list
-        </button>
+        {/* Not in the profile's pop-up: that is how a removed thread is
+            still reached. */}
+        {!this.props.embedded && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={this.removeConversation}
+          >
+            Remove from my list
+          </button>
+        )}
         {/*
           The school's announcement thread is managed from the Announcements
           page, where withdrawing a post also cleans up its deliveries.
