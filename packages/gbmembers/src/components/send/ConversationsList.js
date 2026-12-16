@@ -3,6 +3,7 @@ import { connect } from 'react-redux';
 import { compose, lifecycle } from 'recompose';
 import moment from 'moment';
 import ReactSpinner from 'react16-spinjs';
+import { ReactComponent as Flag } from '../../images/flag.svg';
 import { KappNavLink as NavLink } from 'common';
 import { actions as conversationActions } from '../../redux/modules/conversations';
 import { initialiseFirebase } from '../../lib/firebase';
@@ -141,7 +142,9 @@ export class ConversationsList extends Component {
       needsReply(conversation, viewerId),
     );
     const needsReplyBadge = (
-      <span className="badge badge-danger ml-2">Needs reply</span>
+      <span className="ml-2" title="Needs reply" aria-label="Needs reply">
+        <Flag className="attention icon icon-svg" />
+      </span>
     );
 
     // Bold is the unread mark, as in a mail list, and lifts once the thread

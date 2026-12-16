@@ -3,6 +3,7 @@ import { connect } from 'react-redux';
 import { compose, lifecycle } from 'recompose';
 import moment from 'moment';
 import ReactSpinner from 'react16-spinjs';
+import { ReactComponent as Flag } from '../../images/flag.svg';
 import { KappNavLink as NavLink } from 'common';
 import { StatusMessagesContainer } from '../StatusMessages';
 import { confirm } from '../helpers/Confirmation';
@@ -30,6 +31,7 @@ import {
   conversationTitle,
   lastMessageSenderLabel,
   isConversationCleared,
+  isConversationDismissed,
   ANNOUNCEMENT_REMOVED_TEXT,
   DELETED_MESSAGE_TEXT,
   matchesConversationKind,
@@ -1015,11 +1017,17 @@ export class Conversations extends Component {
                         {senderLabel && <strong>{senderLabel}: </strong>}
                         {conversation.lastMessage.text}
                       </small>
-                      {needsReply(conversation, getSignedInUid()) && (
-                        <span className="badge badge-danger ml-2">
-                          Needs reply
-                        </span>
-                      )}
+                      {needsReply(conversation, getSignedInUid()) &&
+                        // Viewed since the last message: flag cleared.
+                        !isConversationDismissed(conversation) && (
+                          <span
+                            className="ml-2"
+                            title="Needs reply"
+                            aria-label="Needs reply"
+                          >
+                            <Flag className="attention icon icon-svg" />
+                          </span>
+                        )}
                     </div>
                   )}
                   <small className="text-muted">

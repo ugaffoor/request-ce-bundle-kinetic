@@ -25,7 +25,10 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { types, actions } from '../modules/conversations';
-import { types as memberTypes } from '../modules/members';
+import {
+  types as memberTypes,
+  actions as memberActions,
+} from '../modules/members';
 import { getSignedInUid } from '../../lib/firebaseAuth';
 import { getConversationStore } from '../../lib/firebase';
 import { uploadChatMedia } from '../../lib/chatMedia';
@@ -899,6 +902,8 @@ export function* deleteMessage({ payload } = {}) {
  * banner, and the next open tries again.
  */
 export function* markConversationRead({ payload } = {}) {
+  yield* clearMemberFlag(payload || {});
+
   const store = getConversationStore();
   const { conversationId: id, viewerId } = payload || {};
 
@@ -1006,6 +1011,41 @@ export function* deleteConversation({ payload } = {}) {
     const detail = yield call(describeAuthState);
     yield put(actions.setDeleteError(`${e.message || String(e)} (${detail})`));
   }
+}
+
+/**
+ * Viewing a member's chat clears the orange flag on their record, as opening
+ * their profile does. Their own one-to-one or announcement reply only.
+ */
+function* clearMemberFlag({ conversationId: id, viewerId }) {
+  const thread = yield select(state =>
+    state.member.conversations.data.toArray().find(c => c.id === id),
+  );
+  if (!thread || thread.isGroup || thread.isBroadcast) {
+    return;
+  }
+  const allMembers = yield select(state => state.member.members.allMembers);
+  const memberItem = allMembers.find(
+    m =>
+      m.id !== viewerId &&
+      m.values['Is New Reply Received'] === 'true' &&
+      ((thread.participantIds || []).includes(m.id) ||
+        thread.announcementMember === m.id),
+  );
+  if (!memberItem) {
+    return;
+  }
+  // Set first, as the profile does: the lists redraw from it, and it stops a
+  // second write.
+  memberItem.values['Is New Reply Received'] = 'false';
+  yield put(
+    memberActions.updateMember({
+      id: memberItem.id,
+      memberItem,
+      values: { 'Is New Reply Received': 'false' },
+      allMembers,
+    }),
+  );
 }
 
 /**
