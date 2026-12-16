@@ -198,6 +198,9 @@ export class StripeOverdues extends Component {
           periodCount = 4;
         } else if (paymentPeriod === 'Monthly') {
           period = 'months';
+        } else if (paymentPeriod === 'Yearly') {
+          period = 'months';
+          periodCount = 12;
         }
         if (lastPayment.isAfter(moment())) {
           lastPayment = lastPayment.subtract(period, periodCount);

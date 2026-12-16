@@ -314,257 +314,55 @@ export class Statistics extends Component {
   }
   getNewMembers(allMembers, startOfMonth, endOfMonth) {
     var newMembers = 0;
-    allMembers.forEach((member, i) => {
+    allMembers.forEach(member => {
+      const doj = member['values']['Date Joined'];
+      if (!doj) return;
       if (
-        member['values']['Date Joined'] !== undefined &&
-        member['values']['Date Joined'] !== null &&
-        member['values']['Date Joined'] !== ''
-      ) {
-        if (
-          moment(member['values']['Date Joined'], 'YYYY-MM-DD').isSameOrAfter(
-            startOfMonth,
-            'day',
-          ) &&
-          moment(member['values']['Date Joined'], 'YYYY-MM-DD').isSameOrBefore(
-            endOfMonth,
-            'day',
-          )
-        ) {
-          newMembers = newMembers + 1;
-          if (startOfMonth.month() === 13) {
-            console.log(
-              startOfMonth.format('YYYY-MM-DD') +
-                ',New Member,' +
-                member['values']['Date Joined'] +
-                ', ' +
-                member['values']['First Name'] +
-                ' ' +
-                member['values']['Last Name'],
-            );
-          }
-        }
-      }
+        !moment(doj, 'YYYY-MM-DD').isSameOrAfter(startOfMonth, 'day') ||
+        !moment(doj, 'YYYY-MM-DD').isSameOrBefore(endOfMonth, 'day')
+      )
+        return;
+      const status = memberStatusInDates(
+        member,
+        startOfMonth,
+        endOfMonth,
+        true,
+      );
+      if (status !== 'Active' && status !== 'Pending Registration') return;
+      const previousStatus = memberPreviousStatus(
+        member,
+        startOfMonth,
+        endOfMonth,
+        true,
+      );
+      if (previousStatus === 'Frozen' || previousStatus === 'Inactive') return;
+      newMembers += 1;
     });
-
     return newMembers;
   }
   getActiveMembers(allMembers, day) {
     var activeMembers = 0;
-    allMembers.forEach((member, i) => {
+    allMembers.forEach(member => {
+      const status = memberStatusInDates(member, day, day, true);
       if (
-        member['values']['Status History'] === undefined ||
-        member['values']['Status History'] === ''
+        status === 'Active' ||
+        status === 'Pending Freeze' ||
+        status === 'Pending Cancellation' ||
+        status === 'Pending Registration'
       ) {
-        if (
-          member['values']['Date Joined'] !== undefined &&
-          member['values']['Date Joined'] !== null &&
-          member['values']['Date Joined'] !== ''
-        ) {
-          if (
-            moment(
-              member['values']['Date Joined'],
-              'YYYY-MM-DD',
-            ).isSameOrBefore(day, 'day') &&
-            member['values']['Status'] === 'Active'
-          ) {
-            //console.log(day+","+member['values']['First Name']+" "+member['values']['Last Name'])
-            activeMembers = activeMembers + 1;
-            if (day.month() === 13) {
-              console.log(
-                day.format('YYYY-MM-DD') +
-                  ' 1, Active Member,' +
-                  member['values']['Date Joined'] +
-                  ', ' +
-                  member['values']['First Name'] +
-                  ' ' +
-                  member['values']['Last Name'],
-              );
-            }
-          }
-        }
-      } else {
-        var statusHistory = JSON.parse(
-          member['values']['Status History'] === null ||
-          member['values']['Status History'] === undefined
-            ? '[]'
-            : member['values']['Status History'],
-        );
-        let oldestDate = undefined;
-
-        var statusHistorySorted = statusHistory.sort(function(stat1, stat2) {
-          var date1 = moment(stat1.date, [
-            'dd MMM DD YYYY hh:mm:ss Z',
-            'YYYY-MM-DD hh:mm:ss Z',
-          ]);
-          var date2 = moment(stat2.date, [
-            'dd MMM DD YYYY hh:mm:ss Z',
-            'YYYY-MM-DD hh:mm:ss Z',
-          ]);
-
-          try {
-            if (date1.isBefore(date2)) return 1;
-            if (date1.isAfter(date2)) return -1;
-          } catch (error) {
-            return 0;
-          }
-          return 0;
-        });
-
-        if (statusHistorySorted.length > 0) {
-          moment(statusHistorySorted[statusHistorySorted.length - 1].date, [
-            'dd MMM DD YYYY hh:mm:ss Z',
-            'YYYY-MM-DD hh:mm:ss Z',
-          ]);
-        }
-        if (oldestDate !== undefined && day.isSameOrBefore(oldestDate)) {
-          if (
-            member['values']['Date Joined'] !== undefined &&
-            member['values']['Date Joined'] !== null &&
-            member['values']['Date Joined'] !== ''
-          ) {
-            if (
-              moment(
-                member['values']['Date Joined'],
-                'YYYY-MM-DD',
-              ).isSameOrBefore(day, 'day')
-            ) {
-              activeMembers = activeMembers + 1;
-              if (day.month() === 13) {
-                console.log(
-                  day.format('YYYY-MM-DD') +
-                    '2, Active Member,' +
-                    member['values']['Date Joined'] +
-                    ', ' +
-                    member['values']['First Name'] +
-                    ' ' +
-                    member['values']['Last Name'],
-                );
-              }
-            }
-          }
-        } else {
-          // Locate the Status of Member on this date
-          for (var idx = statusHistorySorted.length - 1; idx >= 0; idx--) {
-            let currentDate = moment(statusHistorySorted[idx].date, [
-              'dd MMM DD YYYY hh:mm:ss Z',
-              'YYYY-MM-DD hh:mm:ss Z',
-            ]);
-            let currentStatus = statusHistorySorted[idx].status;
-            let nextStatus = undefined;
-            let nextDate = undefined;
-
-            if (idx > 0) {
-              nextStatus = statusHistorySorted[idx - 1].status;
-              nextDate = moment(statusHistorySorted[idx - 1].date, [
-                'dd MMM DD YYYY hh:mm:ss Z',
-                'YYYY-MM-DD hh:mm:ss Z',
-              ]);
-            }
-
-            if (
-              day.isSameOrAfter(currentDate, 'day') &&
-              (nextDate === undefined || day.isSameOrBefore(nextDate, 'day'))
-            ) {
-              if (
-                currentStatus === 'Active' ||
-                currentStatus === 'Frozen' ||
-                currentStatus === 'Pending Freeze' ||
-                currentStatus === 'Pending Cancellation'
-              ) {
-                //console.log(day+","+member['values']['First Name']+" "+member['values']['Last Name'])
-                activeMembers = activeMembers + 1;
-                if (day.month() === 13) {
-                  console.log(
-                    day.format('YYYY-MM-DD') +
-                      ' 3, Active Member,' +
-                      member['values']['Date Joined'] +
-                      ', ' +
-                      member['values']['First Name'] +
-                      ' ' +
-                      member['values']['Last Name'],
-                  );
-                }
-                idx = -1; //Break
-              }
-            }
-          }
-        }
+        activeMembers += 1;
       }
     });
-
     return activeMembers;
   }
   getFrozenMembers(allMembers, day) {
     var frozenMembers = 0;
-    allMembers.forEach((member, i) => {
-      if (
-        member['values']['Status History'] === undefined ||
-        member['values']['Status History'] === null ||
-        member['values']['Status History'] === ''
-      ) {
-      } else {
-        var statusHistory = JSON.parse(member['values']['Status History']);
-        var statusHistorySorted = statusHistory.sort(function(stat1, stat2) {
-          var date1 = moment(stat1.date, [
-            'dd MMM DD YYYY hh:mm:ss Z',
-            'YYYY-MM-DD hh:mm:ss Z',
-          ]);
-          var date2 = moment(stat2.date, [
-            'dd MMM DD YYYY hh:mm:ss Z',
-            'YYYY-MM-DD hh:mm:ss Z',
-          ]);
-
-          try {
-            if (date1.isBefore(date2)) return 1;
-            if (date1.isAfter(date2)) return -1;
-          } catch (error) {
-            return 0;
-          }
-          return 0;
-        });
-
-        // Locate the Status of Member on this date
-        for (var idx = statusHistorySorted.length - 1; idx >= 0; idx--) {
-          let currentDate = moment(statusHistorySorted[idx].date, [
-            'dd MMM DD YYYY hh:mm:ss Z',
-            'YYYY-MM-DD hh:mm:ss Z',
-          ]);
-          let currentStatus = statusHistorySorted[idx].status;
-          let nextStatus = undefined;
-          let nextDate = undefined;
-
-          if (idx > 0) {
-            nextStatus = statusHistorySorted[idx - 1].status;
-            nextDate = moment(statusHistorySorted[idx - 1].date, [
-              'dd MMM DD YYYY hh:mm:ss Z',
-              'YYYY-MM-DD hh:mm:ss Z',
-            ]);
-          }
-
-          if (
-            day.isSameOrAfter(currentDate, 'day') &&
-            (nextDate === undefined || day.isSameOrBefore(nextDate, 'day'))
-          ) {
-            if (currentStatus === 'Frozen') {
-              frozenMembers = frozenMembers + 1;
-              if (day.month() === 13) {
-                console.log(
-                  day.format('YYYY-MM-DD') +
-                    ' 3, Frozen Member,' +
-                    member['values']['Date Joined'] +
-                    ', ' +
-                    member['values']['First Name'] +
-                    ' ' +
-                    member['values']['Last Name'],
-                );
-              }
-              idx = -1; //Break
-            }
-          }
-        }
+    allMembers.forEach(member => {
+      const status = memberStatusInDates(member, day, day, true);
+      if (status === 'Frozen') {
+        frozenMembers += 1;
       }
     });
-
     return frozenMembers;
   }
   getRetentionRate(allMembers, oldestMonth) {
