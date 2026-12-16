@@ -22,6 +22,249 @@ import { I18n } from '@kineticdata/react';
 
 var compThis = undefined;
 
+const EXPORT_FIELD_OPTIONS = [
+  {
+    key: 'name',
+    label: 'Name',
+    getValue: m =>
+      `${m.values['Last Name'] || ''} ${m.values['First Name'] || ''}`.trim(),
+  },
+  {
+    key: 'firstname',
+    label: 'First Name',
+    getValue: m => m.values['First Name'] || '',
+  },
+  {
+    key: 'lastname',
+    label: 'Last Name',
+    getValue: m => m.values['Last Name'] || '',
+  },
+  { key: 'gender', label: 'Gender', getValue: m => m.values['Gender'] || '' },
+  { key: 'status', label: 'Status', getValue: m => m.values['Status'] || '' },
+  {
+    key: 'statusDate',
+    label: 'Status Date',
+    getValue: m => {
+      const history = getJson(m.values['Status History'] || '[]');
+      if (!Array.isArray(history) || !history.length) return '';
+      const sorted = [...history].sort(
+        (a, b) => (moment(a.date).isBefore(moment(b.date)) ? -1 : 1),
+      );
+      const last = sorted[sorted.length - 1];
+      return last ? moment(last.date).format('YYYY-MM-DD') : '';
+    },
+  },
+  { key: 'email', label: 'Email', getValue: m => m.values['Email'] || '' },
+  {
+    key: 'additionalEmail',
+    label: 'Additional Email',
+    getValue: m => m.values['Additional Email'] || '',
+  },
+  {
+    key: 'phone',
+    label: 'Phone',
+    getValue: m => m.values['Phone Number'] || '',
+  },
+  {
+    key: 'additionalPhone',
+    label: 'Additional Phone',
+    getValue: m => m.values['Additional Phone Number'] || '',
+  },
+  {
+    key: 'address',
+    label: 'Address',
+    getValue: m => m.values['Address'] || '',
+  },
+  { key: 'suburb', label: 'Suburb', getValue: m => m.values['Suburb'] || '' },
+  { key: 'state', label: 'State', getValue: m => m.values['State'] || '' },
+  {
+    key: 'postcode',
+    label: 'Postcode',
+    getValue: m => m.values['Postcode'] || '',
+  },
+  {
+    key: 'age',
+    label: 'Age (Years)',
+    getValue: m =>
+      m.values['DOB'] ? moment().diff(m.values['DOB'], 'years') : '',
+  },
+  {
+    key: 'dob',
+    label: 'DOB',
+    getValue: m => (m.values['DOB'] ? moment(m.values['DOB']).format('L') : ''),
+  },
+  {
+    key: 'memberType',
+    label: 'Member Type',
+    getValue: m => m.values['Member Type'] || '',
+  },
+  {
+    key: 'program',
+    label: 'Program',
+    getValue: m => m.values['Ranking Program'] || '',
+  },
+  { key: 'belt', label: 'Belt', getValue: m => m.values['Ranking Belt'] || '' },
+  {
+    key: 'beltSize',
+    label: 'Belt Size',
+    getValue: m => m.values['Belt Size'] || '',
+  },
+  {
+    key: 'parentOrGuardian',
+    label: 'Parent or Guardian',
+    getValue: m => m.values['Parent or Guardian'] || '',
+  },
+  {
+    key: 'emergencyContactName',
+    label: 'Emergency Contact Name',
+    getValue: m => m.values['Emergency Contact Name'] || '',
+  },
+  {
+    key: 'emergencyContactPhone',
+    label: 'Emergency Contact Phone',
+    getValue: m => m.values['Emergency Contact Phone'] || '',
+  },
+  {
+    key: 'emergencyContactRelationship',
+    label: 'Emergency Contact Relationship',
+    getValue: m => m.values['Emergency Contact Relationship'] || '',
+  },
+  {
+    key: 'medicalAllergies',
+    label: 'Medical Allergies',
+    getValue: m => m.values['Medical Allergies'] || '',
+  },
+  {
+    key: 'additionalProgram1',
+    label: 'Additional Program 1',
+    getValue: m => m.values['Additional Program 1'] || '',
+  },
+  {
+    key: 'additionalProgram2',
+    label: 'Additional Program 2',
+    getValue: m => m.values['Additional Program 2'] || '',
+  },
+  {
+    key: 'dateJoined',
+    label: 'Date Joined',
+    getValue: m =>
+      m.values['Date Joined']
+        ? moment(m.values['Date Joined']).format('L')
+        : '',
+  },
+  {
+    key: 'daysSinceJoined',
+    label: 'Days Since Joined',
+    getValue: m =>
+      m.values['Date Joined']
+        ? Math.round(
+            moment
+              .duration(moment().diff(moment(m.values['Date Joined'])))
+              .asDays(),
+          )
+        : '',
+  },
+  {
+    key: 'lastAttendanceDate',
+    label: 'Last Attendance Date',
+    getValue: m =>
+      m.values['Last Attendance Date']
+        ? moment(m.values['Last Attendance Date']).format('L')
+        : '',
+  },
+  {
+    key: 'lastPromotionDate',
+    label: 'Last Promotion Date',
+    getValue: m =>
+      m.values['Last Promotion']
+        ? moment(m.values['Last Promotion']).format('L')
+        : '',
+  },
+  {
+    key: 'leadSource',
+    label: 'Lead Source',
+    getValue: m => m.values['Lead Source'] || '',
+  },
+  {
+    key: 'billingUser',
+    label: 'Billing User',
+    getValue: m => (m.values['Billing User'] === 'YES' ? 'YES' : 'NO'),
+  },
+  {
+    key: 'nonPaying',
+    label: 'Non Paying',
+    getValue: m => (m.values['Non Paying'] === 'YES' ? 'YES' : ''),
+  },
+  {
+    key: 'paymentPeriod',
+    label: 'Payment Period',
+    getValue: m =>
+      m.values['Billing User'] === 'YES'
+        ? m.values['Billing Payment Period'] || ''
+        : '',
+  },
+  {
+    key: 'paymentType',
+    label: 'Payment Type',
+    getValue: m =>
+      m.values['Billing User'] === 'YES'
+        ? m.values['Billing Payment Type'] || ''
+        : '',
+  },
+  {
+    key: 'cost',
+    label: 'Cost',
+    getValue: m =>
+      m.values['Billing User'] === 'YES' && m.values['Non Paying'] !== 'YES'
+        ? m.values['Membership Cost'] || ''
+        : '',
+  },
+  {
+    key: 'billerId',
+    label: 'Biller ID',
+    getValue: m => m.values['Billing Customer Reference'] || '',
+  },
+  {
+    key: 'barcode',
+    label: 'Barcode',
+    getValue: m =>
+      m.values['Alternate Barcode'] && m.values['Alternate Barcode'] !== ''
+        ? m.values['Alternate Barcode']
+        : m.id.split('-')[4].substring(6, 12),
+  },
+  {
+    key: 'optout',
+    label: 'Opt-Out',
+    getValue: m => (m.values['Opt-Out'] === 'YES' ? 'YES' : ''),
+  },
+  {
+    key: 'accountCreated',
+    label: 'Account Created',
+    getValue: m => (m.user !== undefined ? 'YES' : 'NO'),
+  },
+  {
+    key: 'createdAt',
+    label: 'Created At',
+    getValue: m =>
+      m.createdAt ? moment(m.createdAt).format('YYYY-MM-DD') : '',
+  },
+  {
+    key: 'updatedAt',
+    label: 'Updated At',
+    getValue: m =>
+      m.updatedAt ? moment(m.updatedAt).format('YYYY-MM-DD') : '',
+  },
+];
+
+const DEFAULT_CSV_FIELDS = [
+  'name',
+  'status',
+  'statusDate',
+  'dateJoined',
+  'createdAt',
+  'updatedAt',
+];
+
 export class MemberStatistics extends Component {
   handleClose = () => {
     var lastActive = this.state.lastActive;
@@ -90,6 +333,8 @@ export class MemberStatistics extends Component {
       showNewMembers: false,
       memberFilter: '',
       historyLoaded: false,
+      csvExportOpen: false,
+      selectedCsvFields: DEFAULT_CSV_FIELDS,
     };
   }
 
@@ -840,11 +1085,9 @@ export class MemberStatistics extends Component {
       return nameA < nameB ? -1 : nameA > nameB ? 1 : 0;
     });
   }
-  exportAllCSV() {
+  exportAllCSV(selectedKeys) {
     const fileDownload = require('js-file-download');
     const md = this.state.memberData;
-    const fromDate = this.state.fromDate;
-    const toDate = this.state.toDate;
     const allowCash =
       getAttributeValue(this.props.space, 'Allow Cash Payments') === 'true';
     const groups = [
@@ -889,44 +1132,142 @@ export class MemberStatistics extends Component {
       { label: 'UnFrozen', members: md.unfrozen.members },
       { label: 'Restored', members: md.restored.members },
     ];
-    const header = [
-      'Group',
-      'Member Name',
-      'Status',
-      'Date Joined',
-      'Created At',
-      'Updated At',
-      'Last Status Date',
-    ];
+    const fields = EXPORT_FIELD_OPTIONS.filter(f =>
+      selectedKeys.includes(f.key),
+    );
+    const header = ['Group', ...fields.map(f => f.label)];
     const rows = [];
     groups.forEach(({ label, members }) => {
       members.forEach(m => {
-        const history = getJson(m.values['Status History'] || '[]');
-        const sorted = [...history].sort(
-          (a, b) => (moment(a.date).isBefore(moment(b.date)) ? -1 : 1),
-        );
-        const lastEntry = sorted.length > 0 ? sorted[sorted.length - 1] : null;
-        const lastStatusDate = lastEntry
-          ? moment(lastEntry.date).format('YYYY-MM-DD')
-          : '';
-        rows.push(
-          [
-            label,
-            `${m.values['Last Name'] || ''} ${m.values['First Name'] ||
-              ''}`.trim(),
-            memberStatusInDates(m, fromDate, toDate, true) || '',
-            m.values['Date Joined'] || '',
-            m.createdAt ? moment(m.createdAt).format('YYYY-MM-DD') : '',
-            m.updatedAt ? moment(m.updatedAt).format('YYYY-MM-DD') : '',
-            lastStatusDate,
-          ]
-            .map(v => `"${String(v).replace(/"/g, '""')}"`)
-            .join(','),
-        );
+        const values = [label, ...fields.map(f => String(f.getValue(m) ?? ''))];
+        rows.push(values.map(v => `"${v.replace(/"/g, '""')}"`).join(','));
       });
     });
     const csv = [header.join(','), ...rows].join('\n');
     fileDownload(csv, 'member-statistics.csv');
+  }
+  renderCsvExportModal() {
+    if (!this.state.csvExportOpen) return null;
+    const { selectedCsvFields } = this.state;
+    const toggle = key => {
+      const next = selectedCsvFields.includes(key)
+        ? selectedCsvFields.filter(k => k !== key)
+        : [...selectedCsvFields, key];
+      this.setState({ selectedCsvFields: next });
+    };
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0,0,0,0.5)',
+          zIndex: 1050,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <div
+          style={{
+            background: '#fff',
+            borderRadius: '6px',
+            padding: '20px',
+            width: '520px',
+            maxHeight: '80vh',
+            display: 'flex',
+            flexDirection: 'column',
+            boxShadow: '0 4px 20px rgba(0,0,0,0.3)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '12px',
+            }}
+          >
+            <strong style={{ fontSize: '16px' }}>Select Export Fields</strong>
+            <span style={{ fontSize: '12px' }}>
+              <span
+                style={{
+                  cursor: 'pointer',
+                  color: '#337ab7',
+                  marginRight: '12px',
+                }}
+                onClick={() =>
+                  this.setState({
+                    selectedCsvFields: EXPORT_FIELD_OPTIONS.map(f => f.key),
+                  })
+                }
+              >
+                Select All
+              </span>
+              <span
+                style={{ cursor: 'pointer', color: '#337ab7' }}
+                onClick={() => this.setState({ selectedCsvFields: [] })}
+              >
+                Deselect All
+              </span>
+            </span>
+          </div>
+          <div
+            style={{
+              overflowY: 'auto',
+              flex: 1,
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '6px 16px',
+              marginBottom: '16px',
+            }}
+          >
+            {EXPORT_FIELD_OPTIONS.map(f => (
+              <label
+                key={f.key}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                  margin: 0,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedCsvFields.includes(f.key)}
+                  onChange={() => toggle(f.key)}
+                />
+                {f.label}
+              </label>
+            ))}
+          </div>
+          <div
+            style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}
+          >
+            <button
+              className="btn btn-default btn-sm"
+              onClick={() => this.setState({ csvExportOpen: false })}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn btn-primary btn-sm"
+              disabled={selectedCsvFields.length === 0}
+              onClick={() => {
+                this.exportAllCSV(selectedCsvFields);
+                this.setState({ csvExportOpen: false });
+              }}
+            >
+              Export CSV
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
   getMemberTableColumns() {
     return [
@@ -1197,10 +1538,14 @@ export class MemberStatistics extends Component {
 
         <div className="memberFinanceStatistics">
           <div className="statLinesToolbar">
-            <span className="exportCsvLink" onClick={() => this.exportAllCSV()}>
+            <span
+              className="exportCsvLink"
+              onClick={() => this.setState({ csvExportOpen: true })}
+            >
               ↓ Export to CSV
             </span>
           </div>
+          {this.renderCsvExportModal()}
           <div
             className="statLinesWrapper"
             style={{
