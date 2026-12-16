@@ -134,6 +134,11 @@ const routeMemberId = props =>
   (props.match && props.match.params && props.match.params.memberId) ||
   null;
 
+// Focusing a chat: the others fade (match .conversation-fade in _send.scss),
+// then the chosen one slides to the top.
+const FOCUS_FADE_MS = 200;
+const FOCUS_SLIDE_MS = 300;
+
 export class Conversations extends Component {
   constructor(props) {
     super(props);
@@ -144,6 +149,8 @@ export class Conversations extends Component {
       // Set by clicking a thread in the list: the list then shows only that
       // thread until the X, or a click anywhere outside it, lifts it.
       focused: false,
+      // The other chats fading out, just before focused is set.
+      focusing: false,
       reply: '',
       kind: CONVERSATION_KINDS.ALL,
       search: '',
@@ -188,6 +195,7 @@ export class Conversations extends Component {
   }
 
   componentWillUnmount() {
+    clearTimeout(this.focusTimer);
     document.removeEventListener('click', this.leaveFocusOnOutsideClick);
     if (this.stopProgramManagers) {
       this.stopProgramManagers();
@@ -275,6 +283,22 @@ export class Conversations extends Component {
   }
 
   componentDidUpdate(prevProps, prevState) {
+    // The others have faded and gone: slide the chosen chat from where it
+    // was up to the top, where it now sits.
+    if (this.focusItem && this.state.focused && !prevState.focused) {
+      const item = this.focusItem;
+      const delta = this.focusFrom - item.getBoundingClientRect().top;
+      this.focusItem = null;
+      if (delta) {
+        item.style.transition = 'none';
+        item.style.transform = `translateY(${delta}px)`;
+        // Reflow, so the start position takes before the transition does.
+        item.getBoundingClientRect();
+        item.style.transition = `transform ${FOCUS_SLIDE_MS}ms ease`;
+        item.style.transform = '';
+      }
+    }
+
     if (
       !this.stopProgramManagers &&
       this.props.spaceSlug &&
@@ -826,9 +850,24 @@ export class Conversations extends Component {
     return indexMembersById(this.props.allMembers);
   }
 
-  selectConversation = conversation => {
+  selectConversation = (conversation, e) => {
     this.openConversation(conversation.id);
-    this.setState({ focused: true });
+    clearTimeout(this.focusTimer);
+    const reduceMotion =
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (this.state.focused || !e || !e.currentTarget || reduceMotion) {
+      this.setState({ focused: true, focusing: false });
+      return;
+    }
+    // Fade the other chats first; componentDidUpdate then slides this one up.
+    const item = e.currentTarget;
+    this.setState({ focusing: true });
+    this.focusTimer = setTimeout(() => {
+      this.focusItem = item;
+      this.focusFrom = item.getBoundingClientRect().top;
+      this.setState({ focused: true, focusing: false });
+    }, FOCUS_FADE_MS);
   };
 
   // The chat panel counts as part of the focused thread, so typing a reply
@@ -941,10 +980,15 @@ export class Conversations extends Component {
             <span aria-hidden="true">&times;</span>
           </button>
         ) : (
-          <React.Fragment>
+          <div
+            className={
+              'conversation-fade' +
+              (this.state.focusing ? ' conversation-fade--out' : '')
+            }
+          >
             {this.renderKindFilter()}
             {this.renderSearch()}
-          </React.Fragment>
+          </div>
         )}
         <ul className="list-group">
           {sorted.map(conversation => {
@@ -963,14 +1007,18 @@ export class Conversations extends Component {
                 // the thread is opened. "Needs reply" stays on until the
                 // viewer answers, so the two say different things.
                 className={
-                  'list-group-item conversation-item' +
-                  (conversation.id === this.state.selectedId ? ' active' : '') +
+                  'list-group-item conversation-item conversation-fade' +
+                  (conversation.id === this.state.selectedId
+                    ? ' active'
+                    : this.state.focusing
+                      ? ' conversation-fade--out'
+                      : '') +
                   (isUnread(conversation) ? ' font-weight-bold' : '')
                 }
                 role="button"
                 tabIndex="0"
-                onClick={() => this.selectConversation(conversation)}
-                onKeyPress={() => this.selectConversation(conversation)}
+                onClick={e => this.selectConversation(conversation, e)}
+                onKeyPress={e => this.selectConversation(conversation, e)}
               >
                 {this.renderAvatar(conversation, membersById)}
                 <div className="conversation-item__body">

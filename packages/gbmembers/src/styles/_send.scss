@@ -290,6 +290,16 @@ tr.conversation-row {
   align-items: flex-start;
 }
 
+// Focusing a chat on the Messages page: everything else fades out before the
+// chosen chat slides up (FOCUS_FADE_MS in Conversations.js).
+.conversation-fade {
+  transition: opacity 200ms ease;
+}
+.conversation-fade--out {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .conversation-item__body {
   // min-width lets a long message wrap inside the row rather than pushing
   // the unread count off the end of it.
