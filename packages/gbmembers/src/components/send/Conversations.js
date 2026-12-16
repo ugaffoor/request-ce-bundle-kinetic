@@ -249,6 +249,7 @@ export class Conversations extends Component {
       this.openConversation(this.props.conversationId);
     }
     this.openRoutedMember();
+    this.readOpenThread();
   }
 
   /**
@@ -335,25 +336,7 @@ export class Conversations extends Component {
       this.scrollToNewest();
     }
 
-    // Showing a thread reads it. Reset the viewer's unread count once the
-    // open thread carries one -- on opening, and again whenever a message
-    // lands while it is open, since the function bumps the count regardless
-    // of who is looking. Keyed on the count changing rather than merely being
-    // set, so the reset is written once per arrival and not on every render
-    // while it is in flight.
-    const selected = this.getSelectedConversation();
-    if (selected && isUnread(selected)) {
-      const before = prevProps.conversations
-        .toArray()
-        .find(conversation => conversation.id === selected.id);
-      if (
-        prevState.selectedId !== selected.id ||
-        !before ||
-        before.unreadCount !== selected.unreadCount
-      ) {
-        this.markRead(selected);
-      }
-    }
+    this.readOpenThread();
 
     // The send has resolved, one way or the other: the pending bubble has
     // done its job and goes, either becoming a failure or giving way to the
@@ -395,7 +378,29 @@ export class Conversations extends Component {
     });
   }
 
+  /**
+   * Showing a thread reads it and takes it off the Send page's inbox: on
+   * opening, however it was opened, and again for each message that lands (or
+   * is sent) while it is open. Keyed on what has arrived, so it never writes
+   * on a render where nothing changed.
+   */
+  readOpenThread() {
+    const selected = this.getSelectedConversation();
+    if (!selected || !this.viewerParticipantId()) {
+      return;
+    }
+    const at = selected.updatedAt ? selected.updatedAt.getTime() : 0;
+    const key = `${selected.id}|${selected.unreadCount}|${at}`;
+    if (key === this.readKey) {
+      return;
+    }
+    this.readKey = key;
+    this.markRead(selected);
+  }
+
   openConversation(conversationId) {
+    // Reopening a thread reads it again.
+    this.readKey = null;
     // Drop any half-typed reply when moving to a different thread, so it
     // cannot be sent to the wrong person. Failed sends are cleared too --
     // they belong to the thread that was open when they failed.

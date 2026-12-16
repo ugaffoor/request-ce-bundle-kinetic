@@ -3,6 +3,7 @@ import {
   call,
   put,
   race,
+  select,
   take,
   takeEvery,
   takeLatest,
@@ -24,6 +25,8 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { types, actions } from '../modules/conversations';
+import { types as memberTypes } from '../modules/members';
+import { getSignedInUid } from '../../lib/firebaseAuth';
 import { getConversationStore } from '../../lib/firebase';
 import { uploadChatMedia } from '../../lib/chatMedia';
 import { describeAuthState } from '../../lib/firebaseAuth';
@@ -909,7 +912,11 @@ export function* markConversationRead({ payload } = {}) {
       doc(store, CONVERSATIONS_COLLECTION, id),
       {
         [CONVERSATION_FIELDS.participantsMeta]: {
-          [viewerId]: { unreadCount: 0, lastReadAt: serverTimestamp() },
+          [viewerId]: {
+            unreadCount: 0,
+            lastReadAt: serverTimestamp(),
+            dismissedAt: serverTimestamp(),
+          },
         },
       },
       { merge: true },
@@ -1001,7 +1008,60 @@ export function* deleteConversation({ payload } = {}) {
   }
 }
 
+/**
+ * Acknowledging a member's orange flag marks their chat read for this viewer
+ * and takes it off the Send page's inbox. It stays on the Messages page and
+ * the member's profile, and a newer message brings it back to the inbox. Only
+ * their own one-to-one and announcement reply -- never a group or broadcast,
+ * which involve others.
+ */
+export function* dismissFlaggedThreads({ payload } = {}) {
+  const { id: memberId, values } = payload || {};
+  // Only the flag being cleared on its own, not a profile save that happens
+  // to carry it.
+  if (
+    !values ||
+    Object.keys(values).length !== 1 ||
+    String(values['Is New Reply Received']) !== 'false'
+  ) {
+    return;
+  }
+
+  let viewerId = getSignedInUid();
+  const findThreads = list =>
+    list.filter(
+      c =>
+        !c.isGroup &&
+        !c.isBroadcast &&
+        !c.isAnnouncementThread &&
+        !!viewerId &&
+        (c.id === conversationId(memberId, viewerId) ||
+          c.announcementMember === memberId ||
+          (c.isSharedOneToOne && (c.pmCore || []).includes(memberId))),
+    );
+
+  let threads = findThreads(
+    yield select(state => state.member.conversations.data.toArray()),
+  );
+  if (threads.length === 0) {
+    // The profile may still be loading its list.
+    yield take(types.SET_CONVERSATIONS);
+    viewerId = getSignedInUid();
+    threads = findThreads(
+      yield select(state => state.member.conversations.data.toArray()),
+    );
+  }
+
+  for (let i = 0; i < threads.length; i++) {
+    yield call(markConversationRead, {
+      payload: { conversationId: threads[i].id, viewerId },
+    });
+  }
+}
+
 export function* watchConversations() {
+  // takeEvery: an unrelated member save must not cancel one still waiting.
+  yield takeEvery(memberTypes.UPDATE_MEMBER, dismissFlaggedThreads);
   // takeLatest: a new subscription cancels the previous one, whose finally
   // block closes its channel. Every page that shows conversations subscribes
   // on mount, so takeEvery left a listener behind on each visit.

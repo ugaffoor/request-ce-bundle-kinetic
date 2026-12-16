@@ -666,6 +666,9 @@ export const normaliseConversation = (id, data, viewerId) => {
     // other participant sees no change. Matches clearMessageThreadForMe() in
     // the app, which writes the same field.
     clearedAt: toDate(mine.clearedAt),
+    // When this viewer last acknowledged the member's flag: the thread leaves
+    // the Send page's inbox, not the Messages page, until something newer.
+    dismissedAt: toDate(mine.dismissedAt),
     // Messages this viewer has not opened. Kept by the Cloud Function -- one
     // increment per message, to every recipient -- and reset to zero by
     // whichever client shows the thread (see markConversationRead). Per
@@ -729,13 +732,19 @@ export const normaliseConversation = (id, data, viewerId) => {
  * newer -- then it returns, showing only what arrived since. Mirrors
  * isMessageThreadCleared() in the app so both clients hide the same threads.
  */
-export const isConversationCleared = conversation => {
-  if (!conversation || !conversation.clearedAt) {
+const nothingSince = (conversation, at) => {
+  if (!at) {
     return false;
   }
   const last = conversation.updatedAt;
-  return !last || last.getTime() <= conversation.clearedAt.getTime();
+  return !last || last.getTime() <= at.getTime();
 };
+
+export const isConversationCleared = conversation =>
+  !!conversation && nothingSince(conversation, conversation.clearedAt);
+
+export const isConversationDismissed = conversation =>
+  !!conversation && nothingSince(conversation, conversation.dismissedAt);
 
 /**
  * The tombstone text. Must match DELETED_MESSAGE_TEXT in the app's

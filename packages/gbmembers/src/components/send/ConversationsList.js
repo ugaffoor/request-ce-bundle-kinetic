@@ -19,6 +19,7 @@ import {
   groupConversationsByParticipant,
   matchesConversationKind,
   isConversationCleared,
+  isConversationDismissed,
   needsReply,
   isUnread,
   previewSenderLabel,
@@ -332,6 +333,8 @@ export class ConversationsList extends Component {
         // Without it, "Remove from my list" took a thread off one list and
         // left it on this one.
         .filter(conversation => !isConversationCleared(conversation))
+        // Acknowledged with the member's flag: off this inbox only.
+        .filter(conversation => !isConversationDismissed(conversation))
         .filter(conversation =>
           matchesConversationKind(
             conversation,
