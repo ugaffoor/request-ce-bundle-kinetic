@@ -652,13 +652,14 @@ export class Conversations extends Component {
   };
 
   /**
-   * Where a poll may be posted: an ordinary chat the viewer is in. Not a
-   * broadcast (nobody can answer), nor the school's announcement thread or a
-   * reply to it, where staff are not participants and could not vote.
+   * Where a poll may be posted: a group chat the viewer is in (firestore.rules
+   * pollAllowed says the same). Not a reply to an announcement, where staff
+   * are not participants and could not vote.
    */
   canPollIn(conversation) {
     return (
       !!conversation &&
+      !!conversation.isGroup &&
       !conversation.isBroadcast &&
       !conversation.isAnnouncement &&
       !conversation.isAnnouncementThread &&
