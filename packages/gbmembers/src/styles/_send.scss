@@ -623,3 +623,68 @@ tr.conversation-row {
     font-weight: 600;
   }
 }
+
+// A poll in a thread, drawn as WhatsApp draws one. The bar takes the bubble's
+// text colour, so it reads on either side of the conversation.
+.poll {
+  min-width: 240px;
+}
+.poll__question {
+  font-weight: 600;
+}
+.poll__hint {
+  display: block;
+  margin-bottom: 6px;
+  opacity: 0.75;
+}
+.poll__options {
+  margin: 0;
+}
+.poll__option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
+}
+.poll__option-text {
+  flex: 1;
+  margin: 0 6px;
+}
+.poll__count {
+  font-size: 0.85em;
+  opacity: 0.75;
+}
+.poll__track {
+  flex: 0 0 100%;
+  height: 4px;
+  margin: 4px 0 0 24px;
+  max-width: calc(100% - 24px);
+  border-radius: 2px;
+  background: rgba(127, 127, 127, 0.25);
+  overflow: hidden;
+}
+.poll__bar {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transition: width 200ms ease;
+}
+.poll__voters {
+  display: block;
+  margin: 0 0 4px 30px;
+  opacity: 0.75;
+}
+.poll__view {
+  color: inherit;
+  text-decoration: underline;
+}

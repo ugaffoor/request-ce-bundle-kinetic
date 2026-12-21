@@ -28,6 +28,8 @@ import {
 import {
   indexMembersById,
   participantName,
+  pollPreview,
+  nextPollChoices,
   conversationTitle,
   lastMessageSenderLabel,
   isConversationCleared,
@@ -79,6 +81,7 @@ const mapDispatchToProps = {
   sendMessage: conversationActions.sendMessage,
   deleteMessage: conversationActions.deleteMessage,
   editMessage: conversationActions.editMessage,
+  votePoll: conversationActions.votePoll,
   markConversationRead: conversationActions.markConversationRead,
   clearConversation: conversationActions.clearConversation,
   deleteConversation: conversationActions.deleteConversation,
@@ -136,6 +139,8 @@ const routeMemberId = props =>
 // Focusing a chat: the others fade (match .conversation-fade in _send.scss),
 // then the chosen one slides to the top.
 const FOCUS_FADE_MS = 200;
+// The most options a poll may have -- firestore.rules allows 12.
+const POLL_MAX_OPTIONS = 12;
 const FOCUS_SLIDE_MS = 300;
 
 export class Conversations extends Component {
@@ -172,6 +177,11 @@ export class Conversations extends Component {
       attachment: null,
       attachmentError: null,
       preparingAttachment: false,
+      // A poll being written in place of the reply box: { question, options,
+      // multiple }. Staff only -- the portal is staff only.
+      pollDraft: null,
+      // The poll whose voters are listed under its options.
+      pollVotesShown: null,
       // Member photos that would not load, by address, so their row shows
       // initials instead of a broken image. Kept for the page's life: a photo
       // that failed once is not retried on every render.
@@ -439,6 +449,7 @@ export class Conversations extends Component {
       attachment: null,
       attachmentError: null,
       participantsShownFor: null,
+      pollDraft: null,
     });
     this.props.subscribeMessages({ conversationId });
   }
@@ -640,6 +651,257 @@ export class Conversations extends Component {
     });
   };
 
+  /**
+   * Where a poll may be posted: an ordinary chat the viewer is in. Not a
+   * broadcast (nobody can answer), nor the school's announcement thread or a
+   * reply to it, where staff are not participants and could not vote.
+   */
+  canPollIn(conversation) {
+    return (
+      !!conversation &&
+      !conversation.isBroadcast &&
+      !conversation.isAnnouncement &&
+      !conversation.isAnnouncementThread &&
+      !conversation.isAnnouncementReply &&
+      (conversation.participantIds || []).includes(getSignedInUid())
+    );
+  }
+
+  setPollDraft(change) {
+    this.setState(state => ({
+      pollDraft: { ...state.pollDraft, ...change },
+    }));
+  }
+
+  // Like WhatsApp: typing in the last option opens a new empty one, up to 12.
+  setPollOption(index, value) {
+    const options = this.state.pollDraft.options.slice();
+    options[index] = value;
+    if (
+      index === options.length - 1 &&
+      value.trim() !== '' &&
+      options.length < POLL_MAX_OPTIONS
+    ) {
+      options.push('');
+    }
+    this.setPollDraft({ options });
+  }
+
+  removePollOption(index) {
+    const options = this.state.pollDraft.options.filter((o, i) => i !== index);
+    this.setPollDraft({
+      options: options.length < 2 ? options.concat('') : options,
+    });
+  }
+
+  // What would be sent: the question and the filled-in options, trimmed and
+  // without repeats (votes are stored as option text, so each must differ).
+  pollToSend() {
+    const draft = this.state.pollDraft;
+    const question = draft.question.trim();
+    const options = draft.options
+      .map(o => o.trim())
+      .filter((o, i, all) => o !== '' && all.indexOf(o) === i);
+    return { question, options, multiple: draft.multiple };
+  }
+
+  sendPoll = () => {
+    const conversation = this.getSelectedConversation();
+    const poll = this.pollToSend();
+    if (
+      !this.canPollIn(conversation) ||
+      !poll.question ||
+      poll.options.length < 2 ||
+      !this.props.spaceSlug
+    ) {
+      return;
+    }
+    const text = pollPreview(poll.question);
+    this.beginPending(text, null, null);
+    this.setState({ pollDraft: null });
+    this.props.sendMessage({
+      conversationId: conversation.id,
+      memberId: conversation.otherParticipantId,
+      staffId: getSignedInUid(),
+      spaceSlug: this.props.spaceSlug,
+      text,
+      poll,
+    });
+  };
+
+  renderPollEditor() {
+    const draft = this.state.pollDraft;
+    const ready = this.pollToSend();
+    const canSend =
+      !this.props.sending && !!ready.question && ready.options.length >= 2;
+    return (
+      <div className="form-group mt-3 poll-editor">
+        <label htmlFor="poll-question">Create poll</label>
+        <input
+          id="poll-question"
+          className="form-control"
+          placeholder="Ask a question"
+          maxLength={300}
+          value={draft.question}
+          onChange={e => this.setPollDraft({ question: e.target.value })}
+        />
+        <div className="mt-2">
+          <small className="text-muted">Options</small>
+          {draft.options.map((option, index) => (
+            <div key={index} className="d-flex align-items-center mt-1">
+              <input
+                className="form-control form-control-sm"
+                placeholder={`Option ${index + 1}`}
+                aria-label={`Option ${index + 1}`}
+                maxLength={100}
+                value={option}
+                onChange={e => this.setPollOption(index, e.target.value)}
+              />
+              {draft.options.length > 2 && (
+                <button
+                  type="button"
+                  className="close ml-2"
+                  aria-label={`Remove option ${index + 1}`}
+                  title="Remove option"
+                  onClick={() => this.removePollOption(index)}
+                >
+                  <span aria-hidden="true">&times;</span>
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="form-check mt-2">
+          <input
+            id="poll-multiple"
+            type="checkbox"
+            className="form-check-input"
+            checked={draft.multiple}
+            onChange={e => this.setPollDraft({ multiple: e.target.checked })}
+          />
+          <label className="form-check-label" htmlFor="poll-multiple">
+            Allow multiple answers
+          </label>
+        </div>
+        {this.props.sendError && (
+          <div className="alert alert-danger mt-2">
+            <strong>Poll not sent.</strong>
+            <div>{this.props.sendError}</div>
+          </div>
+        )}
+        <div className="composer-actions mt-2">
+          <button
+            type="button"
+            className="btn btn-outline-secondary mr-2"
+            onClick={() => this.setState({ pollDraft: null })}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!canSend}
+            onClick={this.sendPoll}
+          >
+            {this.props.sending ? 'Sending...' : 'Send poll'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /**
+   * A poll in the thread, drawn as WhatsApp draws one: the question, each
+   * option with its count and a bar for its share of the voters, and the
+   * viewer's own choices ticked. Clicking an option votes; clicking it again
+   * takes the vote back. "View votes" names who chose what.
+   */
+  renderPoll(conversation, message, membersById) {
+    const { poll } = message;
+    const votes = message.votes || {};
+    const viewerId = getSignedInUid();
+    const votersFor = option =>
+      Object.keys(votes).filter(id => (votes[id] || []).includes(option));
+    const voterCount = Object.keys(votes).filter(
+      id => (votes[id] || []).length > 0,
+    ).length;
+    const mineNow = (viewerId && votes[viewerId]) || [];
+    // firestore.rules: only the thread's participants may vote.
+    const canVote =
+      !!viewerId &&
+      !!conversation &&
+      (conversation.participantIds || []).includes(viewerId);
+    const shown = this.state.pollVotesShown === message.id;
+    const nameOf = id =>
+      id === viewerId ? 'You' : participantName(id, membersById);
+
+    return (
+      <div className="poll">
+        <div className="poll__question">{poll.question}</div>
+        <small className="poll__hint">
+          {poll.multiple ? 'Select one or more' : 'Select one'}
+        </small>
+        <ul className="list-unstyled poll__options">
+          {poll.options.map(option => {
+            const voters = votersFor(option);
+            const chosen = mineNow.includes(option);
+            const share = voterCount ? voters.length / voterCount : 0;
+            const mark = poll.multiple
+              ? chosen
+                ? 'fa-check-square'
+                : 'fa-square-o'
+              : chosen
+                ? 'fa-dot-circle-o'
+                : 'fa-circle-o';
+            return (
+              <li key={option}>
+                <button
+                  type="button"
+                  className="poll__option"
+                  aria-pressed={chosen}
+                  disabled={!canVote}
+                  onClick={() =>
+                    this.props.votePoll({
+                      conversationId: conversation.id,
+                      messageId: message.id,
+                      voterId: viewerId,
+                      choices: nextPollChoices(poll, mineNow, option),
+                    })
+                  }
+                >
+                  <i className={`fa fa-fw ${mark}`} aria-hidden="true" />
+                  <span className="poll__option-text">{option}</span>
+                  <span className="poll__count">{voters.length}</span>
+                  <span className="poll__track" aria-hidden="true">
+                    <span
+                      className="poll__bar"
+                      style={{ width: `${Math.round(share * 100)}%` }}
+                    />
+                  </span>
+                </button>
+                {shown &&
+                  voters.length > 0 && (
+                    <small className="poll__voters">
+                      {voters.map(nameOf).join(', ')}
+                    </small>
+                  )}
+              </li>
+            );
+          })}
+        </ul>
+        <button
+          type="button"
+          className="btn btn-link btn-sm p-0 poll__view"
+          onClick={() =>
+            this.setState({ pollVotesShown: shown ? null : message.id })
+          }
+        >
+          {shown ? 'Hide votes' : 'View votes'}
+        </button>
+      </div>
+    );
+  }
+
   renderComposer() {
     const conversation = this.getSelectedConversation();
     if (!conversation && !this.state.draftMemberId) {
@@ -671,6 +933,10 @@ export class Conversations extends Component {
     const tiny = this.blockedTinyChampion();
     if (tiny) {
       return this.renderTinyChampionNotice(tiny);
+    }
+
+    if (this.state.pollDraft) {
+      return this.renderPollEditor();
     }
 
     // Words, a photo, or both -- but not while a photo is still being read.
@@ -793,6 +1059,26 @@ export class Conversations extends Component {
               ? 'Reading photo...'
               : 'Attach photo'}
           </button>
+          {this.canPollIn(conversation) &&
+            !this.state.editing && (
+              <button
+                type="button"
+                className="btn btn-outline-secondary mr-2"
+                disabled={this.props.sending}
+                onClick={() =>
+                  this.setState({
+                    pollDraft: {
+                      question: '',
+                      options: ['', ''],
+                      multiple: false,
+                    },
+                    replyingTo: null,
+                  })
+                }
+              >
+                <i className="fa fa-bar-chart fa-fw" aria-hidden="true" /> Poll
+              </button>
+            )}
           <button
             type="button"
             className="btn btn-primary"
@@ -1516,7 +1802,15 @@ export class Conversations extends Component {
    * of an announcement -- that follows the announcement when it is edited.
    */
   canEdit(conversation, message) {
-    if (!conversation || !message || message.deleted || message.broadcast) {
+    // A poll's question lives in the poll; editing its preview text would
+    // not change it.
+    if (
+      !conversation ||
+      !message ||
+      message.deleted ||
+      message.broadcast ||
+      message.poll
+    ) {
       return false;
     }
     return (
@@ -1919,6 +2213,12 @@ export class Conversations extends Component {
                           ? ANNOUNCEMENT_REMOVED_TEXT
                           : DELETED_MESSAGE_TEXT}
                       </em>
+                    ) : message.poll ? (
+                      this.renderPoll(
+                        selectedConversation,
+                        message,
+                        membersById,
+                      )
                     ) : (
                       message.text
                     )}

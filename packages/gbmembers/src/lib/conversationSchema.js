@@ -858,6 +858,24 @@ export const replyRefFor = message => ({
   ...(message.mediaKind ? { mediaKind: message.mediaKind } : {}),
 });
 
+/**
+ * A poll message's preview text: what the thread list, notifications and any
+ * app too old to draw a poll show instead. Must match the app's sendPoll.
+ */
+export const pollPreview = question => `📊 ${question}`;
+
+/**
+ * The choices after tapping an option: a single-answer poll moves the vote
+ * (or takes it back when tapped again); a multiple-answer poll toggles it.
+ * Must match nextPollChoices in the app.
+ */
+export const nextPollChoices = (poll, current, option) => {
+  if (current.includes(option)) {
+    return current.filter(o => o !== option);
+  }
+  return poll.multiple ? current.concat(option) : [option];
+};
+
 export const normaliseMessage = (id, data) => ({
   id,
   // Withdrawn for everyone by its sender. text is '' when set, so the UI
@@ -897,6 +915,19 @@ export const normaliseMessage = (id, data) => ({
   // A delivered copy of an announcement: it follows the announcement when
   // that is edited, so it is never edited itself.
   broadcast: !!data.broadcast,
+  // A poll staff posted: the question, its options and whether several may
+  // be picked. text then carries a plain preview for places that cannot draw
+  // it. Same shape the app reads (ChatPoll).
+  poll:
+    data.poll && Array.isArray(data.poll.options)
+      ? {
+          question: String(data.poll.question || ''),
+          options: data.poll.options.map(String),
+          multiple: data.poll.multiple === true,
+        }
+      : null,
+  // Each participant's choices in the poll, by uid: option texts.
+  votes: data.votes && typeof data.votes === 'object' ? data.votes : {},
   // What kind of attachment this is, if any -- enough for a reply to quote it
   // as "Photo" or "Voice message" rather than as nothing.
   mediaKind: (data.media && data.media.kind) || null,
