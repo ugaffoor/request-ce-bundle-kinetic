@@ -29,7 +29,6 @@ const mapStateToProps = state => ({
 
 const mapDispatchToProps = {
   subscribeConversations: conversationActions.subscribeConversations,
-  unsubscribeConversations: conversationActions.unsubscribeConversations,
   setConversationsError: conversationActions.setConversationsError,
 };
 
@@ -112,10 +111,9 @@ export class MemberConversation extends Component {
   }
 
   componentWillUnmount() {
-    // Started here, so stopped here -- a profile is opened and left far more
-    // often than the Messages page is.
+    // The conversation listener stays on for the whole session -- AppContainer
+    // owns it, so the header inbox hears new messages on any page.
     this.unmounted = true;
-    this.props.unsubscribeConversations();
   }
 
   openThread = conversation => this.setState({ openId: conversation.id });

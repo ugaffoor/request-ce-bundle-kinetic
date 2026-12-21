@@ -30,6 +30,7 @@ import {
   actions as memberActions,
 } from '../modules/members';
 import { getSignedInUid } from '../../lib/firebaseAuth';
+import { isChatFlag, clearChatFlag } from '../../lib/chatFlags';
 import { getConversationStore } from '../../lib/firebase';
 import { uploadChatMedia } from '../../lib/chatMedia';
 import { describeAuthState } from '../../lib/firebaseAuth';
@@ -1028,11 +1029,18 @@ function* clearMemberFlag({ conversationId: id, viewerId }) {
   const memberItem = allMembers.find(
     m =>
       m.id !== viewerId &&
-      m.values['Is New Reply Received'] === 'true' &&
       ((thread.participantIds || []).includes(m.id) ||
         thread.announcementMember === m.id),
   );
   if (!memberItem) {
+    return;
+  }
+  // A flag the chat raised is cleared even if the list has not caught up
+  // with it yet: the app marks it before it sets the flag.
+  const fromChat = yield call(isChatFlag, memberItem.id);
+  if (fromChat) {
+    yield call(clearChatFlag, memberItem.id);
+  } else if (memberItem.values['Is New Reply Received'] !== 'true') {
     return;
   }
   // Set first, as the profile does: the lists redraw from it, and it stops a

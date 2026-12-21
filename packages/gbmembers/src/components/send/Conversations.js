@@ -74,7 +74,6 @@ const mapStateToProps = state => ({
 const mapDispatchToProps = {
   subscribeConversations: conversationActions.subscribeConversations,
   subscribeMessages: conversationActions.subscribeMessages,
-  unsubscribeConversations: conversationActions.unsubscribeConversations,
   unsubscribeMessages: conversationActions.unsubscribeMessages,
   setConversationsError: conversationActions.setConversationsError,
   sendMessage: conversationActions.sendMessage,
@@ -2227,20 +2226,17 @@ export const ConversationsContainer = compose(
         });
     },
 
-    // Both listeners belong to this page: leaving it stops them, rather
-    // than leaving Firestore streaming a list and a thread nobody is
-    // looking at for the rest of the session.
+    // Leaving the page stops the thread listener. The conversation listener
+    // stays on for the whole session -- AppContainer owns it, so the header
+    // inbox hears new messages on any page.
     //
-    // Except inside the profile's pop-up. There is one listener of each
-    // kind, shared, and the profile's own conversation panel is using the
-    // very same ones -- closing the pop-up must not freeze the panel behind
-    // it. The panel stops them when the profile itself is left.
+    // Inside the profile's pop-up nothing stops: closing it must not freeze
+    // the profile's conversation panel behind it.
     componentWillUnmount() {
       this.unmounted = true;
       if (this.props.embedded) {
         return;
       }
-      this.props.unsubscribeConversations();
       this.props.unsubscribeMessages();
     },
   }),

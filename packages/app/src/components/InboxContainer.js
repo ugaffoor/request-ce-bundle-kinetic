@@ -5,6 +5,7 @@ import { List } from 'immutable';
 import { Inbox } from './Inbox';
 import {
   indexMembersById,
+  isConversationDismissed,
   participantName,
   staffParticipantId,
 } from 'gbmembers/src/lib/conversationSchema';
@@ -66,6 +67,9 @@ export const mapStateToProps = state => {
           !conversation.lastMessage ||
           conversation.lastMessage.senderId !== viewerId,
       )
+      // Viewed since its last message, wherever it was opened -- the Messages
+      // page, a member's profile, or here (markConversationRead stamps it).
+      .filter(conversation => !isConversationDismissed(conversation))
       .slice()
       .sort(
         (a, b) =>

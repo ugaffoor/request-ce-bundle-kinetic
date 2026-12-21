@@ -50,7 +50,6 @@ const mapStateToProps = state => ({
 
 const mapDispatchToProps = {
   subscribeConversations: conversationActions.subscribeConversations,
-  unsubscribeConversations: conversationActions.unsubscribeConversations,
   setConversationsError: conversationActions.setConversationsError,
 };
 
@@ -515,11 +514,10 @@ export const ConversationsListContainer = compose(
         });
     },
 
-    // This list only ever followed the conversations; the thread listener
-    // belongs to whichever page opened one.
+    // The conversation listener stays on for the whole session --
+    // AppContainer owns it, so the header inbox hears new messages on any page.
     componentWillUnmount() {
       this.unmounted = true;
-      this.props.unsubscribeConversations();
     },
   }),
 )(ConversationsList);

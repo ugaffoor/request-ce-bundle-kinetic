@@ -8,7 +8,15 @@ import { actions as leadActions } from '../redux/modules/leads';
 import { actions as memberActions } from '../redux/modules/members';
 import { actions as servicesActions } from '../redux/modules/services';
 import { getAttributeValue } from '../lib/react-kinops-components/src/utils';
-import { keepFirebaseConnected } from '../lib/firebaseAuth';
+import {
+  ensureFirebaseSignIn,
+  identityKey,
+  keepFirebaseConnected,
+  FRANCHISE_DOMAIN,
+} from '../lib/firebaseAuth';
+import { initialiseFirebase } from '../lib/firebase';
+import { canUseConversations } from '../lib/conversationAccess';
+import { actions as conversationActions } from '../redux/modules/conversations';
 
 import { App } from './App';
 
@@ -37,6 +45,8 @@ const mapDispatchToProps = {
   fetchLeads: leadActions.fetchLeads,
   fetchMembers: memberActions.fetchMembers,
   fetchMemberMigrations: servicesActions.fetchMemberMigrations,
+  subscribeConversations: conversationActions.subscribeConversations,
+  unsubscribeConversations: conversationActions.unsubscribeConversations,
 };
 
 function tick(mythis) {
@@ -98,8 +108,37 @@ export const AppContainer = compose(
         space: this.props.appSpace,
         profile: this.props.appProfile,
       });
+      this.followConversations();
+    },
+    // One conversation listener for the whole session, so the header inbox
+    // receives a message the moment it is sent, whatever page is open. The
+    // pages showing conversations restart it with the same query, and leave
+    // it running.
+    followConversations() {
+      const space = this.props.appSpace;
+      const profile = this.props.appProfile;
+      const username = profile && profile.username;
+      if (!canUseConversations(profile, space) || !username || !space.slug) {
+        return;
+      }
+      ensureFirebaseSignIn(
+        initialiseFirebase(space),
+        identityKey(space.slug, username),
+      )
+        .then(uid => {
+          if (uid && !this.unmounted) {
+            this.props.subscribeConversations({
+              participantId: uid,
+              spaceSlug: space.slug,
+              domain: FRANCHISE_DOMAIN,
+            });
+          }
+        })
+        .catch(e => console.warn('[conversations] could not follow', e));
     },
     componentWillUnmount() {
+      this.unmounted = true;
+      this.props.unsubscribeConversations();
       clearInterval(this.state.timer);
       if (this.stopFirebase) {
         this.stopFirebase();

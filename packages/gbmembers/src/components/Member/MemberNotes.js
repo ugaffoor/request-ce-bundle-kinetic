@@ -24,6 +24,7 @@ import { actions as campaignActions } from '../../redux/modules/campaigns';
 import { SMSModalContainer } from './SMSModalContainer';
 import { actions as appActions } from '../../redux/modules/memberApp';
 import { getAttributeValue } from '../../lib/react-kinops-components/src/utils';
+import { isChatFlag } from '../../lib/chatFlags';
 
 const mapStateToProps = state => ({
   pathname: state.router.location.pathname,
@@ -418,7 +419,10 @@ export const MemberNotesView = ({
   );
 
 export const MemberNotesContainer = compose(
-  connect(mapStateToProps, mapDispatchToProps),
+  connect(
+    mapStateToProps,
+    mapDispatchToProps,
+  ),
   withProps(() => {
     return {};
   }),
@@ -516,7 +520,19 @@ export const MemberNotesContainer = compose(
         nextProps.memberItem.values &&
         nextProps.memberItem.values['Is New Reply Received'] === 'true'
       ) {
-        this.props.updateIsNewReplyReceived();
+        // Once per raised flag; a flag raised by a chat message clears when
+        // the chat is viewed instead.
+        const id = nextProps.memberItem.id;
+        if (this.flagCheckedFor !== id) {
+          this.flagCheckedFor = id;
+          isChatFlag(id).then(fromChat => {
+            if (!fromChat && this.props.memberItem.id === id) {
+              this.props.updateIsNewReplyReceived();
+            }
+          });
+        }
+      } else {
+        this.flagCheckedFor = null;
       }
     },
     componentDidMount() {

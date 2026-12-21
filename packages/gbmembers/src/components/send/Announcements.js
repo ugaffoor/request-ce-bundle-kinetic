@@ -45,7 +45,6 @@ const mapStateToProps = state => ({
 const mapDispatchToProps = {
   subscribeConversations: conversationActions.subscribeConversations,
   subscribeMessages: conversationActions.subscribeMessages,
-  unsubscribeConversations: conversationActions.unsubscribeConversations,
   unsubscribeMessages: conversationActions.unsubscribeMessages,
   setConversationsError: conversationActions.setConversationsError,
   deleteMessage: conversationActions.deleteMessage,
@@ -586,7 +585,13 @@ export const AnnouncementsContainer = compose(
             // nobody to stop it.
             return;
           }
-          this.props.subscribeConversations({ participantId: uid });
+          // spaceSlug and domain keep the school's announcement thread
+          // followed: this replaces the session's listener.
+          this.props.subscribeConversations({
+            participantId: uid,
+            spaceSlug: this.props.spaceSlug,
+            domain: FRANCHISE_DOMAIN,
+          });
         })
         .catch(e => {
           this.props.setConversationsError(
@@ -596,8 +601,9 @@ export const AnnouncementsContainer = compose(
     },
 
     componentWillUnmount() {
+      // The conversation listener stays on for the whole session -- AppContainer
+      // owns it, so the header inbox hears new messages on any page.
       this.unmounted = true;
-      this.props.unsubscribeConversations();
     },
   }),
 )(Announcements);

@@ -80,6 +80,7 @@ import { ReactComponent as AttentionRequired } from '../../images/flag.svg';
 import { getAttributeValue } from '../../lib/react-kinops-components/src/utils';
 import styled from 'styled-components';
 import { confirm } from '../helpers/Confirmation';
+import { isChatFlag } from '../../lib/chatFlags';
 import { canUseConversations } from '../../lib/conversationAccess';
 import {
   subscribeAppAccountStatus,
@@ -3083,11 +3084,18 @@ export const MemberViewContainer = compose(
         nextProps.memberItem.values['Is New Reply Received'] === 'true' &&
         !this.props.showNewReplyModal
       ) {
-        if (getLatestIncomingAction(nextProps.memberItem) !== undefined) {
-          this.props.setShowNewReplyModal(true);
-        } else {
-          this.props.updateIsNewReplyReceived();
-        }
+        const memberItem = nextProps.memberItem;
+        isChatFlag(memberItem.id).then(fromChat => {
+          // Raised by a chat message: it clears when the chat is viewed.
+          if (fromChat || this.props.memberItem.id !== memberItem.id) {
+            return;
+          }
+          if (getLatestIncomingAction(memberItem) !== undefined) {
+            this.props.setShowNewReplyModal(true);
+          } else {
+            this.props.updateIsNewReplyReceived();
+          }
+        });
       }
       if (
         nextProps.memberItem.values !== undefined &&
