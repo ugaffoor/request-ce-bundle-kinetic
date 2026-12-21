@@ -876,6 +876,18 @@ export const nextPollChoices = (poll, current, option) => {
   return poll.multiple ? current.concat(option) : [option];
 };
 
+const pollVotes = raw => {
+  const votes = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    Object.keys(raw).forEach(uid => {
+      if (Array.isArray(raw[uid])) {
+        votes[uid] = raw[uid].filter(choice => typeof choice === 'string');
+      }
+    });
+  }
+  return votes;
+};
+
 export const normaliseMessage = (id, data) => ({
   id,
   // Withdrawn for everyone by its sender. text is '' when set, so the UI
@@ -926,8 +938,10 @@ export const normaliseMessage = (id, data) => ({
           multiple: data.poll.multiple === true,
         }
       : null,
-  // Each participant's choices in the poll, by uid: option texts.
-  votes: data.votes && typeof data.votes === 'object' ? data.votes : {},
+  // Each participant's choices in the poll, by uid: option texts. Anything
+  // else under a uid is dropped rather than left to crash the poll -- an app
+  // build once wrote a vote as a nested map (pollVotes in the app agrees).
+  votes: pollVotes(data.votes),
   // What kind of attachment this is, if any -- enough for a reply to quote it
   // as "Photo" or "Voice message" rather than as nothing.
   mediaKind: (data.media && data.media.kind) || null,
