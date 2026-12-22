@@ -460,3 +460,153 @@
     }
   }
 }
+
+// ── Customisable dashboard (DashboardGrid.js) ──────────────
+.dashboard-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 6px 10px 0;
+}
+.dashboard-toolbar__hint {
+  margin-right: auto;
+  font-size: 13px;
+  color: $darkgray;
+}
+.dashboard-toolbar__add {
+  width: auto;
+}
+.dashboard-empty {
+  margin: 20px 10px;
+}
+.dashboard-grid {
+  .dashboard-widget {
+    display: flex;
+    flex-direction: column;
+  }
+  // The panel scrolls inside its widget when the widget is smaller than it.
+  // A pop-up table inside (the Statistics details) is positioned against the
+  // widget itself, so it still opens over its neighbours rather than being cut off.
+  .dashboard-widget__body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  // Each panel fills its widget, instead of the half-width columns and floats
+  // the fixed dashboard laid them out with.
+  .charts {
+    clear: none;
+    height: 100%;
+    .chart2Column .col1,
+    .chart2Column .col2,
+    .chart1Column .col {
+      float: none;
+      width: 100%;
+      min-height: 100%;
+      margin: 0;
+    }
+  }
+  .homeOverdues {
+    float: none;
+  }
+  .leadStatistics,
+  .memberStatistics {
+    max-width: none;
+  }
+}
+.dashboard-grid--editing {
+  .dashboard-widget {
+    outline: 2px dashed $gray2;
+    background: rgba(255, 255, 255, 0.6);
+  }
+}
+.dashboard-widget__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px;
+  background: $darkgray;
+  color: white;
+  border-radius: 4px 4px 0 0;
+  .close {
+    color: white;
+    opacity: 0.8;
+    text-shadow: none;
+  }
+}
+.dashboard-widget__handle {
+  flex: 1;
+  cursor: move;
+  user-select: none;
+}
+// Where a dragged widget will land.
+.dashboard-grid .react-grid-item.react-grid-placeholder {
+  background: $darkgray;
+  opacity: 0.25;
+  border-radius: 8px;
+}
+// The Messages widget: the Send page's list of threads, on a card.
+.dashboard-messages {
+  min-height: 100%;
+  padding: 8px 12px;
+  background: white;
+  border: 1px solid $gray2;
+  border-radius: 8px;
+  .title {
+    font-size: 18px;
+    text-transform: uppercase;
+  }
+}
+
+// Widgets drawn as a plain card: Today's classes, Pro Shop sales.
+.dashboard-card {
+  min-height: 100%;
+  padding: 8px 12px;
+  background: white;
+  border: 1px solid $gray2;
+  border-radius: 8px;
+}
+.dashboard-card__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.dashboard-card__title {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+  text-transform: uppercase;
+}
+.dashboard-card__select {
+  width: auto;
+}
+.dashboard-classes {
+  .nowrap {
+    white-space: nowrap;
+  }
+  .dashboard-classes__row--finished {
+    color: $gray;
+  }
+}
+.dashboard-sales__totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.dashboard-sales__value {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.dashboard-sales__lists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  > div {
+    flex: 1 1 200px;
+  }
+}

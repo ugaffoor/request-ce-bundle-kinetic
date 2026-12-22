@@ -20,6 +20,20 @@ export const types = {
   FETCH_REPORT_PREFERENCES: namespace('app', 'FETCH_REPORT_PREFERENCES'),
   SET_REPORT_PREFERENCES: namespace('app', 'SET_REPORT_PREFERENCES'),
   SET_SIDEBAR_DISPLAY_TYPE: namespace('app', 'SET_SIDEBAR_DISPLAY_TYPE'),
+  UPDATE_DASHBOARD_LAYOUT: namespace('app', 'UPDATE_DASHBOARD_LAYOUT'),
+};
+
+// The staff member's own dashboard, saved on their Kinetic user profile so it
+// follows them to any computer. One value: JSON of { items: [{ i, x, y, w, h }] }.
+export const DASHBOARD_LAYOUT_ATTRIBUTE = 'Dashboard Layout';
+
+const parseDashboardLayout = values => {
+  try {
+    const layout = values && values[0] ? JSON.parse(values[0]) : null;
+    return layout && Array.isArray(layout.items) ? layout : null;
+  } catch (e) {
+    return null;
+  }
 };
 
 export const actions = {
@@ -37,6 +51,8 @@ export const actions = {
   fetchReportPreferences: withPayload(types.FETCH_REPORT_PREFERENCES),
   setReportPreferences: withPayload(types.SET_REPORT_PREFERENCES),
   setSidebarDisplayType: withPayload(types.SET_SIDEBAR_DISPLAY_TYPE),
+  // Pass { items: [{ i, x, y, w, h }] }.
+  updateDashboardLayout: withPayload(types.UPDATE_DASHBOARD_LAYOUT),
 };
 /*
  *
@@ -81,6 +97,9 @@ export const State = Record({
   leadLists: List(),
   kapp: {},
   reportPreferences: List(),
+  // null until the staff member first changes their dashboard: the default
+  // layout is shown until then.
+  dashboardLayout: null,
 });
 
 export const reducer = (state = State(), { type, payload }) => {
@@ -163,6 +182,12 @@ export const reducer = (state = State(), { type, payload }) => {
         .set('leadLists', leadLists)
         .set('kapp', payload.kapp)
         .set('reportPreferences', reportPreferences)
+        .set(
+          'dashboardLayout',
+          parseDashboardLayout(
+            payload.profile.profileAttributes[DASHBOARD_LAYOUT_ATTRIBUTE],
+          ),
+        )
         .set('loading', false);
     }
     case types.ADD_MEMBERS_LIST:
@@ -233,6 +258,8 @@ export const reducer = (state = State(), { type, payload }) => {
         : List();
       return state.set('reportPreferences', reportPreferences);
     }
+    case types.UPDATE_DASHBOARD_LAYOUT:
+      return state.set('dashboardLayout', payload);
     case types.SET_SIDEBAR_DISPLAY_TYPE: {
       return state.set('sidebarDisplayType', payload);
     }

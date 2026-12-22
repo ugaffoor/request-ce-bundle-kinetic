@@ -17,11 +17,16 @@ import {
   updateProfile,
 } from '@kineticdata/react';
 import moment from 'moment';
+import { delay } from 'redux-saga';
 
 import { getAttributeValue } from '../../utils';
 import { setAttributeValue } from '../../lib/react-kinops-components/src/utils';
 
-import { actions, types } from '../modules/memberApp';
+import {
+  actions,
+  types,
+  DASHBOARD_LAYOUT_ATTRIBUTE,
+} from '../modules/memberApp';
 import { actions as errorActions, NOTICE_TYPES } from '../modules/errors';
 import _ from 'lodash';
 
@@ -625,7 +630,54 @@ export function* updateReportPreferences(action) {
   }
 }
 
+/**
+ * Saves the staff member's dashboard layout to their Kinetic profile. Waits a
+ * moment first: a drag or resize can send several changes in a row, and
+ * takeLatest drops this save if a newer one arrives during the wait.
+ *
+ * Every profile attribute is sent back, as the Member Lists save does, with
+ * this one replaced -- and the shared profile is updated in place so a later
+ * save of another attribute does not put the old layout back.
+ */
+export function* updateDashboardLayout({ payload }) {
+  yield delay(800);
+  const profile = yield select(selectProfile);
+  const attributes = profile.profileAttributes;
+  const values = [JSON.stringify(payload)];
+  const idx = attributes.findIndex(
+    item => item.name === DASHBOARD_LAYOUT_ATTRIBUTE,
+  );
+  const previous = idx !== -1 ? attributes[idx].values : null;
+  if (idx !== -1) {
+    attributes[idx].values = values;
+  } else {
+    attributes.push({ name: DASHBOARD_LAYOUT_ATTRIBUTE, values });
+  }
+
+  const { serverError } = yield call(updateProfile, {
+    profile: { profileAttributes: attributes },
+    include: PROFILE_UPDATE_INCLUDES,
+  });
+  if (serverError) {
+    // Put the shared profile back. A school whose Kinetic space has no
+    // Dashboard Layout attribute refuses it, and leaving it in would make
+    // every later profile save (Member Lists, Report Preferences) fail too.
+    const at = attributes.findIndex(
+      item => item.name === DASHBOARD_LAYOUT_ATTRIBUTE,
+    );
+    if (previous) {
+      attributes[at].values = previous;
+    } else if (at !== -1) {
+      attributes.splice(at, 1);
+    }
+    yield put(
+      errorActions.addError('Your dashboard layout was not saved', 'Dashboard'),
+    );
+  }
+}
+
 export function* watchApp() {
+  yield takeLatest(types.UPDATE_DASHBOARD_LAYOUT, updateDashboardLayout);
   console.log('watchApp');
   yield takeEvery(types.LOAD_MEMBER_APP_SETTINGS, fetchMemberAppSettingsTask);
   yield takeLatest(

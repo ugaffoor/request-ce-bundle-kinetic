@@ -33,6 +33,19 @@ import { actions as monthlyStatisticsActions } from '../../redux/modules/monthly
 import { actions as classActions } from '../../redux/modules/classes';
 import { getAttributeValue } from '../../lib/react-kinops-components/src/utils';
 import { getTimezone } from '../leads/LeadsUtils';
+import { DashboardGrid } from './DashboardGrid';
+import { ConversationsListContainer } from '../send/ConversationsList';
+import { KidsChart } from './Kids';
+import { ProcessedPaymentsBillingChart } from './ProcessedPaymentsBilling';
+import { ScheduledPaymentsBillingChart } from './ScheduledPaymentsBilling';
+import { TodaysClasses } from './TodaysClasses';
+import { ProShopSales } from './ProShopSales';
+import {
+  DASHBOARD_WIDGETS,
+  defaultDashboardLayout,
+  savedLayoutOf,
+  usableDashboardLayout,
+} from './dashboardWidgets';
 
 const mapStateToProps = state => ({
   pathname: state.router.location.pathname,
@@ -67,6 +80,11 @@ const mapStateToProps = state => ({
   cashPaymentsByDate: state.member.members.cashPaymentsByDate,
   cashPaymentsByDateLoading: state.member.members.cashPaymentsByDateLoading,
   kineticBillingServerUrl: state.member.app.kineticBillingServerUrl,
+  dashboardLayout: state.member.app.dashboardLayout,
+  processedAndScheduledPayments:
+    state.member.members.processedAndScheduledPayments,
+  processedAndScheduledPaymentsLoading:
+    state.member.members.processedAndScheduledPaymentsLoading,
 });
 
 const mapDispatchToProps = {
@@ -85,7 +103,21 @@ const mapDispatchToProps = {
   fetchOverdues: actions.fetchOverdues,
   setOverdues: actions.setOverdues,
   fetchCashPaymentsByDate: actions.fetchCashPaymentsByDate,
+  updateDashboardLayout: appActions.updateDashboardLayout,
+  fetchProcessedAndScheduledPayments:
+    actions.fetchProcessedAndScheduledPayments,
+  setProcessedAndScheduledPayments: actions.setProcessedAndScheduledPayments,
 };
+
+// Runs load() once when shown -- for a panel that does not load its own data.
+class LoadOnMount extends Component {
+  componentDidMount() {
+    this.props.load();
+  }
+  render() {
+    return this.props.children;
+  }
+}
 
 export const HomeView = ({
   memberItem,
@@ -137,10 +169,17 @@ export const HomeView = ({
   memberLastFetchTime,
   fetchMembers,
   kineticBillingServerUrl,
-}) => (
-  <div className="dashboard">
-    <StatusMessagesContainer />
-    {getAttributeValue(space, 'Franchisor') !== 'YES' && (
+  dashboardLayout,
+  updateDashboardLayout,
+  loadProcessedPayments,
+  loadScheduledPayments,
+  processedAndScheduledPayments,
+  processedAndScheduledPaymentsLoading,
+}) => {
+  // What each widget draws: the same panels, with the same data, as the fixed
+  // dashboard had. The wrapper classes keep their existing styles.
+  const renderers = {
+    statistics: () => (
       <Statistics
         setIsAssigning={setIsAssigning}
         setFromDate={setFromDate}
@@ -167,113 +206,91 @@ export const HomeView = ({
         memberLastFetchTime={memberLastFetchTime}
         fetchMembers={fetchMembers}
       />
-    )}
-    {getAttributeValue(space, 'Franchisor') !== 'YES' &&
-      getAttributeValue(space, 'Billing Company') === 'Bambora' &&
-      (profile.username === 'unus@uniqconsulting.com.au' ||
-        profile.username === 'software@graciebarra.com') && (
-        <div className="activaeorphans">
-          {memberInitialLoadComplete && (
-            <div>
-              <ActiveOrphans
-                allMembers={allMembers}
-                successfulPaymentHistory={SUCCESSFULpaymentHistory}
-                SUCCESSFULpaymentHistoryLoading={
-                  SUCCESSFULpaymentHistoryLoading
-                }
-                currency={currency}
-                space={space}
-                locale={locale}
-                profile={profile}
-              />
-            </div>
-          )}
-        </div>
-      )}
-    {getAttributeValue(space, 'Franchisor') !== 'YES' &&
-      (getAttributeValue(space, 'Billing Company') === 'Bambora' ||
-        (getAttributeValue(space, 'Billing Company') === 'Stripe' &&
-          getAttributeValue(
-            space,
-            'Bambora Stripe Migration Show Bambora Overdues',
-          ) === 'YES')) &&
-      Utils.isMemberOf(profile, 'Role::Program Managers') && (
-        <div className="homeOverdues">
-          {memberInitialLoadComplete && (
-            <div>
-              <BamboraOverdues
-                allMembers={allMembers}
-                getFailedPayments={getFailedPayments}
-                paymentHistory={FAILEDpaymentHistory}
-                FAILEDpaymentHistoryLoading={FAILEDpaymentHistoryLoading}
-                getSuccessfulPayments={getSuccessfulPayments}
-                successfulPaymentHistory={SUCCESSFULpaymentHistory}
-                SUCCESSFULpaymentHistoryLoading={
-                  SUCCESSFULpaymentHistoryLoading
-                }
-                fetchCashPaymentsByDate={fetchCashPaymentsByDate}
-                cashPaymentsByDate={cashPaymentsByDate}
-                cashPaymentsByDateLoading={cashPaymentsByDateLoading}
-                currency={currency}
-                space={space}
-                locale={locale}
-                profile={profile}
-              />
-            </div>
-          )}
-        </div>
-      )}
-    {(getAttributeValue(space, 'Billing Company') === 'Stripe' ||
-      getAttributeValue(space, 'Bambora Stripe Migration') === 'YES') &&
-      Utils.isMemberOf(profile, 'Role::Program Managers') && (
-        <div className="homeOverdues">
-          {memberInitialLoadComplete && (
-            <div>
-              <StripeOverdues
-                allMembers={allMembers}
-                membersLoading={membersLoading}
-                getFailedPayments={getFailedPayments}
-                paymentHistory={FAILEDpaymentHistory}
-                FAILEDpaymentHistoryLoading={FAILEDpaymentHistoryLoading}
-                getSuccessfulPayments={getSuccessfulPayments}
-                successfulPaymentHistory={SUCCESSFULpaymentHistory}
-                SUCCESSFULpaymentHistoryLoading={
-                  SUCCESSFULpaymentHistoryLoading
-                }
-                fetchCashPaymentsByDate={fetchCashPaymentsByDate}
-                cashPaymentsByDate={cashPaymentsByDate}
-                cashPaymentsByDateLoading={cashPaymentsByDateLoading}
-                space={space}
-                locale={locale}
-                profile={profile}
-              />
-            </div>
-          )}
-        </div>
-      )}
-    {(getAttributeValue(space, 'Billing Company') === 'Stripe' ||
-      getAttributeValue(space, 'Bambora Stripe Migration') === 'YES') &&
-      Utils.isMemberOf(profile, 'Role::Program Managers') && (
-        <div className="homeOverdues">
-          {memberInitialLoadComplete && (
-            <div>
-              <StripeDisputes
-                allMembers={allMembers}
-                space={space}
-                locale={locale}
-                profile={profile}
-                kineticBillingServerUrl={kineticBillingServerUrl}
-              />
-            </div>
-          )}
-        </div>
-      )}
-    {getAttributeValue(space, 'Franchisor') !== 'YES' && (
+    ),
+    activeOrphans: () => (
+      <div className="activaeorphans">
+        {memberInitialLoadComplete && (
+          <ActiveOrphans
+            allMembers={allMembers}
+            successfulPaymentHistory={SUCCESSFULpaymentHistory}
+            SUCCESSFULpaymentHistoryLoading={SUCCESSFULpaymentHistoryLoading}
+            currency={currency}
+            space={space}
+            locale={locale}
+            profile={profile}
+          />
+        )}
+      </div>
+    ),
+    bamboraOverdues: () => (
+      <div className="homeOverdues">
+        {memberInitialLoadComplete && (
+          <BamboraOverdues
+            allMembers={allMembers}
+            getFailedPayments={getFailedPayments}
+            paymentHistory={FAILEDpaymentHistory}
+            FAILEDpaymentHistoryLoading={FAILEDpaymentHistoryLoading}
+            getSuccessfulPayments={getSuccessfulPayments}
+            successfulPaymentHistory={SUCCESSFULpaymentHistory}
+            SUCCESSFULpaymentHistoryLoading={SUCCESSFULpaymentHistoryLoading}
+            fetchCashPaymentsByDate={fetchCashPaymentsByDate}
+            cashPaymentsByDate={cashPaymentsByDate}
+            cashPaymentsByDateLoading={cashPaymentsByDateLoading}
+            currency={currency}
+            space={space}
+            locale={locale}
+            profile={profile}
+          />
+        )}
+      </div>
+    ),
+    stripeOverdues: () => (
+      <div className="homeOverdues">
+        {memberInitialLoadComplete && (
+          <StripeOverdues
+            allMembers={allMembers}
+            membersLoading={membersLoading}
+            getFailedPayments={getFailedPayments}
+            paymentHistory={FAILEDpaymentHistory}
+            FAILEDpaymentHistoryLoading={FAILEDpaymentHistoryLoading}
+            getSuccessfulPayments={getSuccessfulPayments}
+            successfulPaymentHistory={SUCCESSFULpaymentHistory}
+            SUCCESSFULpaymentHistoryLoading={SUCCESSFULpaymentHistoryLoading}
+            fetchCashPaymentsByDate={fetchCashPaymentsByDate}
+            cashPaymentsByDate={cashPaymentsByDate}
+            cashPaymentsByDateLoading={cashPaymentsByDateLoading}
+            space={space}
+            locale={locale}
+            profile={profile}
+          />
+        )}
+      </div>
+    ),
+    stripeDisputes: () => (
+      <div className="homeOverdues">
+        {memberInitialLoadComplete && (
+          <StripeDisputes
+            allMembers={allMembers}
+            space={space}
+            locale={locale}
+            profile={profile}
+            kineticBillingServerUrl={kineticBillingServerUrl}
+          />
+        )}
+      </div>
+    ),
+    programs: () => (
       <div className="charts">
         <div className="chart2Column">
           <div className="col1 chart5">
             <ProgramsChart allMembers={allMembers} programs={programs} />
           </div>
+        </div>
+      </div>
+    ),
+    attendancePerDay: () => (
+      <div className="charts">
+        <div className="chart2Column">
           <div className="col2 chart7">
             <AttendancePerDay
               fromDate={fromDate}
@@ -291,10 +308,20 @@ export const HomeView = ({
             />
           </div>
         </div>
+      </div>
+    ),
+    demographics: () => (
+      <div className="charts">
         <div className="chart2Column">
           <div className="col1 chart4">
             <DemographicChart allMembers={allMembers} space={space} />
           </div>
+        </div>
+      </div>
+    ),
+    leadsOrigin: () => (
+      <div className="charts">
+        <div className="chart2Column">
           <div className="col2 chart6">
             <LeadsOriginChart
               fromDate={fromDate}
@@ -306,44 +333,109 @@ export const HomeView = ({
               locale={locale}
               profile={profile}
             />
-            {/*      <KidsChart allMembers={allMembers} /> */}
           </div>
         </div>
-        {!Utils.isMemberOf(profile, 'Billing') ? (
-          <div />
-        ) : (
-          <div className="chart1Column">
-            <div className="col">
-              <Finances
-                monthlyStatistics={monthlyStatistics}
-                fetchMonthlyStatistics={fetchMonthlyStatistics}
-                monthlyStatisticsLoading={monthlyStatisticsLoading}
-                currency={currency}
-                locale={locale}
-              />
-            </div>
-          </div>
-        )}
       </div>
-    )}
-    {getAttributeValue(space, 'Franchisor') === 'YES' &&
-      Utils.isMemberOf(profile, 'Billing') && (
+    ),
+    todaysClasses: () => (
+      <TodaysClasses
+        classSchedules={classSchedules}
+        fetchingClassSchedules={fetchingClassSchedules}
+        fetchClassSchedules={fetchClassSchedules}
+      />
+    ),
+    paysmartOverdues: () => (
+      <div className="homeOverdues">
+        <PaysmartOverdues
+          getOverdues={getOverdues}
+          overdues={overdues}
+          overduesLoading={overduesLoading}
+        />
+      </div>
+    ),
+    kids: () => (
+      <div className="charts">
+        <div className="chart2Column">
+          <div className="col1">
+            <KidsChart allMembers={allMembers} />
+          </div>
+        </div>
+      </div>
+    ),
+    proShopSales: () => <ProShopSales currency={currency} locale={locale} />,
+    processedPayments: () => (
+      <div className="charts">
+        <div className="chart2Column">
+          <div className="col1">
+            <ProcessedPaymentsBillingChart
+              billingPayments={billingPayments}
+              billingPaymentsLoading={billingPaymentsLoading}
+              getBillingPayments={loadProcessedPayments}
+            />
+          </div>
+        </div>
+      </div>
+    ),
+    scheduledPayments: () => (
+      <LoadOnMount load={loadScheduledPayments}>
         <div className="charts">
-          <div className="chart1Column">
-            <div className="col">
-              <Finances
-                monthlyStatistics={monthlyStatistics}
-                fetchMonthlyStatistics={fetchMonthlyStatistics}
-                monthlyStatisticsLoading={monthlyStatisticsLoading}
-                currency={currency}
-                locale={locale}
+          <div className="chart2Column">
+            <div className="col2">
+              <ScheduledPaymentsBillingChart
+                processedAndScheduledPayments={processedAndScheduledPayments}
+                processedAndScheduledPaymentsLoading={
+                  processedAndScheduledPaymentsLoading
+                }
+                getProcessedAndScheduledPayments={loadScheduledPayments}
               />
             </div>
           </div>
         </div>
-      )}
-  </div>
-);
+      </LoadOnMount>
+    ),
+    messages: () => (
+      <div className="dashboard-messages">
+        <ConversationsListContainer />
+      </div>
+    ),
+    finances: () => (
+      <div className="charts">
+        <div className="chart1Column">
+          <div className="col">
+            <Finances
+              monthlyStatistics={monthlyStatistics}
+              fetchMonthlyStatistics={fetchMonthlyStatistics}
+              monthlyStatisticsLoading={monthlyStatisticsLoading}
+              currency={currency}
+              locale={locale}
+            />
+          </div>
+        </div>
+      </div>
+    ),
+  };
+
+  const widgets = DASHBOARD_WIDGETS.filter(widget =>
+    widget.available({ space, profile }),
+  ).map(widget => ({ ...widget, render: renderers[widget.id] }));
+  const availableIds = widgets.map(widget => widget.id);
+
+  return (
+    <div className="dashboard">
+      <StatusMessagesContainer />
+      <DashboardGrid
+        widgets={widgets}
+        items={usableDashboardLayout(dashboardLayout, availableIds)}
+        onChange={updateDashboardLayout}
+        onReset={() =>
+          updateDashboardLayout(
+            savedLayoutOf(defaultDashboardLayout(availableIds)),
+          )
+        }
+      />
+    </div>
+  );
+};
 
 function getInitialDateRange() {
   const type = localStorage.getItem('statisticsViewPeriod') || 'this_week';
@@ -549,6 +641,55 @@ export const HomeContainer = compose(
         setSystemError: setSystemError,
       });*/
     },
+    // The Processed payments widget's data: this month or last month's
+    // successful payments from the billing server. Only fetched when that
+    // widget is on the dashboard.
+    loadProcessedPayments: ({
+      fetchBillingPayments,
+      setBillingPayments,
+      addNotification,
+      setSystemError,
+    }) => month => {
+      const start =
+        month === 'previous_month' ? moment().subtract(1, 'months') : moment();
+      fetchBillingPayments({
+        paymentType: 'SUCCESSFUL',
+        paymentMethod: 'ALL',
+        paymentSource: 'ALL',
+        dateField: 'PAYMENT',
+        dateFrom: start.startOf('month').format('YYYY-MM-DD'),
+        dateTo:
+          month === 'previous_month'
+            ? start.endOf('month').format('YYYY-MM-DD')
+            : moment().format('YYYY-MM-DD'),
+        setBillingPayments,
+        internalPaymentType: 'client_successful',
+        addNotification,
+        setSystemError,
+      });
+    },
+    // The Scheduled payments widget's data: this month's payments, taken and
+    // still to come ("Estimated Billing For Current Month").
+    loadScheduledPayments: ({
+      fetchProcessedAndScheduledPayments,
+      setProcessedAndScheduledPayments,
+      addNotification,
+    }) => () => {
+      fetchProcessedAndScheduledPayments({
+        paymentType: 'SUCCESSFUL',
+        paymentMethod: 'ALL',
+        paymentSource: 'ALL',
+        dateField: 'PAYMENT',
+        dateFrom: moment()
+          .startOf('month')
+          .format('YYYY-MM-DD'),
+        dateTo: moment()
+          .endOf('month')
+          .format('YYYY-MM-DD'),
+        setProcessedAndScheduledPayments,
+        addNotification,
+      });
+    },
     datesChanged: () => (setFromDate, setToDate, fromDate, toDate) => {
       console.log('datesChanged');
       setFromDate(fromDate);
@@ -557,6 +698,11 @@ export const HomeContainer = compose(
   }),
   lifecycle({
     UNSAFE_componentWillReceiveProps(nextProps) {
+      // Not when the dashboard layout was just changed: the page would jump
+      // to the top after every drag.
+      if (nextProps.dashboardLayout !== this.props.dashboardLayout) {
+        return;
+      }
       $('.content')
         .parent('div')[0]
         .scrollIntoView(true);
