@@ -12,7 +12,7 @@
     "lodash.ismatch": "^4.4.0",
     "memoize-one": "^4.0.2",
     "moment": "^2.22.2",
-    "moment-timezone": "^0.5.23",
+    "moment-timezone": "^0.6.6",
     "react-bootstrap-typeahead": "^3.2.4",
     "react-dates": "^21.8.0",
     "react-redux": "^5.0.7",

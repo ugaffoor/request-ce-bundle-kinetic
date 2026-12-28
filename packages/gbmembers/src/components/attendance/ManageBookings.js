@@ -302,6 +302,7 @@ export class ManageBookings extends Component {
       bookingsDataMap.set(key, {
         sortVal: booking.classDate + '-' + booking.classTime,
         program: booking.program,
+        title: booking.title,
         classDate: moment(booking.classDate).format('ddd Do MMM'),
         classTime: moment(booking.classDate + ' ' + booking.classTime).format(
           'LT',
@@ -317,13 +318,25 @@ export class ManageBookings extends Component {
     let mIdx = allMembers.findIndex(member => member.id === memberGUID);
     let memberID = mIdx !== -1 ? allMembers[mIdx].values['Member ID'] : '';
 
+    const normalizeBooking = booking => {
+      const matched = classSchedules.find(
+        schedule =>
+          schedule.program === booking.program &&
+          moment(schedule.start).day() ===
+            moment(booking.classDate, 'YYYY-MM-DD').day() &&
+          moment(schedule.start).format('LT') ===
+            moment(booking.classDate + ' ' + booking.classTime).format('LT'),
+      );
+      return matched ? { ...booking, title: matched.title } : booking;
+    };
+
     let bookingsDataMap = new Map();
     bookings.forEach(booking => {
       if (
         memberGUID !== undefined &&
         (booking.memberGUID === memberGUID || booking.memberID === memberID)
       ) {
-        this.addClassBooking(bookingsDataMap, booking);
+        this.addClassBooking(bookingsDataMap, normalizeBooking(booking));
       } else if (
         memberGUID === undefined ||
         (memberGUID !== undefined && memberGUID === '')
@@ -336,7 +349,7 @@ export class ManageBookings extends Component {
               member.values['Status'] === 'Pending Cancellation'),
         );
         if (idx !== -1) {
-          this.addClassBooking(bookingsDataMap, booking);
+          this.addClassBooking(bookingsDataMap, normalizeBooking(booking));
         }
       }
     });

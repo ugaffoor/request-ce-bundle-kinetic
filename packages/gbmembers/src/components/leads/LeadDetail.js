@@ -41,7 +41,7 @@ import free_class from '../../images/free_class.png';
 import attended_class from '../../images/user-check.png';
 import noshow_class from '../../images/no-show.png';
 import { ReactComponent as EmailIcon } from '../../images/E-mail.svg';
-import moment from 'moment';
+import moment from 'moment-timezone';
 import { getJson, formatPhone } from '../Member/MemberUtils';
 import ReactTable from 'react-table';
 import 'react-datetime/css/react-datetime.css';
@@ -67,6 +67,11 @@ import { actions as posActions } from '../../redux/modules/pos';
 import ReactTooltip from 'react-tooltip';
 
 const email_date_format = ['DD-MM-YYYY HH:mm', 'YYYY-MM-DDTHH:mm:ssZ'];
+const CD_FORMATS = [
+  'YYYY-MM-DD HH:mm',
+  'YYYYMMDDTHH:mm:ssZ',
+  'YYYY-MM-DDTHH:mm:ssZ',
+];
 
 const mapStateToProps = state => ({
   profile: state.member.kinops.profile,
@@ -177,8 +182,8 @@ function getLatestHistory(history) {
   let sortedHistory = getJson(history)
     .slice()
     .sort(function(a, b) {
-      const dateA = moment(a['contactDate'], contact_date_format);
-      const dateB = moment(b['contactDate'], contact_date_format);
+      const dateA = moment(a['contactDate'], CD_FORMATS);
+      const dateB = moment(b['contactDate'], CD_FORMATS);
 
       // Primary: descending by date
       if (dateA.isBefore(dateB)) return 1;
@@ -391,7 +396,17 @@ export class LeadDetail extends Component {
     columns.push({
       accessor: 'contactDate',
       width: 250,
-      Cell: row => moment(row.original.contactDate).format('L h:mm A'),
+      Cell: row =>
+        moment
+          .tz(
+            row.original.contactDate,
+            CD_FORMATS,
+            getTimezone(
+              this.props.profile.timezone,
+              this.props.space.defaultTimezone,
+            ),
+          )
+          .format('L h:mm A'),
     });
     columns.push({
       accessor: 'submitter',
@@ -426,8 +441,8 @@ export class LeadDetail extends Component {
     });
 
     return histories.sort(function(a, b) {
-      const dateA = moment(a['contactDate'], contact_date_format);
-      const dateB = moment(b['contactDate'], contact_date_format);
+      const dateA = moment(a['contactDate'], CD_FORMATS);
+      const dateB = moment(b['contactDate'], CD_FORMATS);
 
       // Primary: descending by date
       if (dateA.isBefore(dateB)) return 1;
@@ -550,7 +565,7 @@ export class LeadDetail extends Component {
       <span>
         {' '}
         {cellInfo.original.contactMethod === 'intro_class' &&
-          moment(cellInfo.original.contactDate, 'YYYY-MM-DD HH:mm').isAfter(
+          moment(cellInfo.original.contactDate, CD_FORMATS).isAfter(
             moment(),
           ) && (
             <span
@@ -572,10 +587,16 @@ export class LeadDetail extends Component {
                           <tr>
                             <td>Date:</td>
                             <td>
-                              {moment(
-                                cellInfo.original.contactDate,
-                                'YYYY-MM-DD HH:mm',
-                              ).format('lll')}
+                              {moment
+                                .tz(
+                                  cellInfo.original.contactDate,
+                                  CD_FORMATS,
+                                  getTimezone(
+                                    this.props.profile.timezone,
+                                    this.props.space.defaultTimezone,
+                                  ),
+                                )
+                                .format('lll')}
                             </td>
                           </tr>
                           <tr>
@@ -614,7 +635,16 @@ export class LeadDetail extends Component {
                   historyItem[0].note =
                     historyItem[0].note +
                     '<br> Trial Class:' +
-                    moment(historyItem[0].contactDate).format('L h:mm A');
+                    moment
+                      .tz(
+                        historyItem[0].contactDate,
+                        CD_FORMATS,
+                        getTimezone(
+                          this.props.profile.timezone,
+                          this.props.space.defaultTimezone,
+                        ),
+                      )
+                      .format('L h:mm A');
                   historyItem[0].note =
                     historyItem[0].note +
                     '<br> Class Cancelled:' +
@@ -645,7 +675,7 @@ export class LeadDetail extends Component {
             </span>
           )}
         {cellInfo.original.contactMethod === 'free_class' &&
-          moment(cellInfo.original.contactDate, 'YYYY-MM-DD HH:mm').isAfter(
+          moment(cellInfo.original.contactDate, CD_FORMATS).isAfter(
             moment(),
           ) && (
             <span
@@ -662,10 +692,16 @@ export class LeadDetail extends Component {
                           <tr>
                             <td>Date:</td>
                             <td>
-                              {moment(
-                                cellInfo.original.contactDate,
-                                'YYYY-MM-DD HH:mm',
-                              ).format('lll')}
+                              {moment
+                                .tz(
+                                  cellInfo.original.contactDate,
+                                  CD_FORMATS,
+                                  getTimezone(
+                                    this.props.profile.timezone,
+                                    this.props.space.defaultTimezone,
+                                  ),
+                                )
+                                .format('lll')}
                             </td>
                           </tr>
                           <tr>
@@ -704,7 +740,16 @@ export class LeadDetail extends Component {
                   historyItem[0].note =
                     historyItem[0].note +
                     '<br> Free Class:' +
-                    moment(historyItem[0].contactDate).format('L h:mm A');
+                    moment
+                      .tz(
+                        historyItem[0].contactDate,
+                        CD_FORMATS,
+                        getTimezone(
+                          this.props.profile.timezone,
+                          this.props.space.defaultTimezone,
+                        ),
+                      )
+                      .format('L h:mm A');
                   historyItem[0].note =
                     historyItem[0].note +
                     '<br> Class Cancelled:' +
@@ -734,7 +779,7 @@ export class LeadDetail extends Component {
             </span>
           )}
         {cellInfo.original.contactMethod === 'meeting' &&
-          moment(cellInfo.original.contactDate, 'YYYY-MM-DD HH:mm').isAfter(
+          moment(cellInfo.original.contactDate, CD_FORMATS).isAfter(
             moment(),
           ) && (
             <span
@@ -756,10 +801,16 @@ export class LeadDetail extends Component {
                           <tr>
                             <td>Date:</td>
                             <td>
-                              {moment(
-                                cellInfo.original.contactDate,
-                                'YYYY-MM-DD HH:mm',
-                              ).format('lll')}
+                              {moment
+                                .tz(
+                                  cellInfo.original.contactDate,
+                                  CD_FORMATS,
+                                  getTimezone(
+                                    this.props.profile.timezone,
+                                    this.props.space.defaultTimezone,
+                                  ),
+                                )
+                                .format('lll')}
                             </td>
                           </tr>
                           <tr>
@@ -798,7 +849,16 @@ export class LeadDetail extends Component {
                   historyItem[0].note =
                     historyItem[0].note +
                     '<br> Meeting Scheduled:' +
-                    moment(historyItem[0].contactDate).format('L h:mm A');
+                    moment
+                      .tz(
+                        historyItem[0].contactDate,
+                        CD_FORMATS,
+                        getTimezone(
+                          this.props.profile.timezone,
+                          this.props.space.defaultTimezone,
+                        ),
+                      )
+                      .format('L h:mm A');
                   historyItem[0].note =
                     historyItem[0].note +
                     '<br> Meeting Cancelled:' +
@@ -845,10 +905,16 @@ export class LeadDetail extends Component {
                       <tr>
                         <td>Date:</td>
                         <td>
-                          {moment(
-                            cellInfo.original.contactDate,
-                            'YYYY-MM-DD HH:mm',
-                          ).format('lll')}
+                          {moment
+                            .tz(
+                              cellInfo.original.contactDate,
+                              CD_FORMATS,
+                              getTimezone(
+                                this.props.profile.timezone,
+                                this.props.space.defaultTimezone,
+                              ),
+                            )
+                            .format('lll')}
                         </td>
                       </tr>
                       <tr>
@@ -2040,7 +2106,13 @@ export const LeadDetailContainer = compose(
         calendarName: getAttributeValue(space, 'Trial Calendar Name'),
       };
 
-      let startDateTime = moment(contactDate);
+      const gymTz1 = getTimezone(profile.timezone, space.defaultTimezone);
+      const cdFormats1 = [
+        'YYYY-MM-DD HH:mm',
+        'YYYYMMDDTHH:mm:ssZ',
+        'YYYY-MM-DDTHH:mm:ssZ',
+      ];
+      let startDateTime = moment.tz(contactDate, cdFormats1, gymTz1);
       let rfcStartDateTime = startDateTime.utc().format('YYYY-MM-DDTHH:mm:ssZ');
 
       var triggerIdx = journeyTriggers.findIndex(
@@ -2124,7 +2196,13 @@ export const LeadDetailContainer = compose(
         calendarName: getAttributeValue(space, 'Trial Calendar Name'),
       };
 
-      let startDateTime = moment(contactDate);
+      const gymTz2 = getTimezone(profile.timezone, space.defaultTimezone);
+      const cdFormats2 = [
+        'YYYY-MM-DD HH:mm',
+        'YYYYMMDDTHH:mm:ssZ',
+        'YYYY-MM-DDTHH:mm:ssZ',
+      ];
+      let startDateTime = moment.tz(contactDate, cdFormats2, gymTz2);
       let rfcStartDateTime = startDateTime.utc().format('YYYY-MM-DDTHH:mm:ssZ');
 
       calendarDeleteEvent.startDateTime = rfcStartDateTime;
@@ -2263,7 +2341,12 @@ export const LeadDetailContainer = compose(
           calendarName: getAttributeValue(space, 'Trial Calendar Name'),
         };
 
-        let startDateTime = moment(newHistory.contactDate, 'YYYY-MM-DD HH:mm');
+        const gymTz = getTimezone(profile.timezone, space.defaultTimezone);
+        let startDateTime = moment.tz(
+          newHistory.contactDate,
+          'YYYY-MM-DD HH:mm',
+          gymTz,
+        );
         let hours = 1;
         if (newHistory.contactMethod === 'meeting') hours = 0.5;
         let endDateTime = startDateTime.clone().add(hours, 'hours');

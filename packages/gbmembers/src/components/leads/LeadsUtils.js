@@ -80,7 +80,11 @@ export function substituteFields(text, person, space, profile, journeyEvent) {
         history = getJson(history);
         for (let i = history.length - 1; i >= 0; i--) {
           if (history[i]['contactMethod'] === 'intro_class') {
-            introDate = moment(history[i]['contactDate'], 'YYYY-MM-DD HH:mm');
+            introDate = moment(history[i]['contactDate'], [
+              'YYYY-MM-DD HH:mm',
+              'YYYYMMDDTHH:mm:ssZ',
+              'YYYY-MM-DDTHH:mm:ssZ',
+            ]);
             break;
           }
         }
@@ -103,7 +107,11 @@ export function substituteFields(text, person, space, profile, journeyEvent) {
         history = getJson(history);
         for (let i = history.length - 1; i >= 0; i--) {
           if (history[i]['contactMethod'] === 'intro_class') {
-            introTime = moment(history[i]['contactDate'], 'YYYY-MM-DD HH:mm');
+            introTime = moment(history[i]['contactDate'], [
+              'YYYY-MM-DD HH:mm',
+              'YYYYMMDDTHH:mm:ssZ',
+              'YYYY-MM-DDTHH:mm:ssZ',
+            ]);
             break;
           }
         }
