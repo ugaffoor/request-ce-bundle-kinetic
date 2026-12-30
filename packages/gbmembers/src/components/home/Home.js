@@ -1,4 +1,4 @@
-import React, { Component } from 'react';
+import React, { Component, lazy } from 'react';
 import { connect } from 'react-redux';
 import {
   compose,
@@ -15,18 +15,6 @@ import PropTypes from 'prop-types';
 import 'bootstrap/scss/bootstrap.scss';
 import { StatusMessagesContainer } from '../StatusMessages';
 import { actions as errorActions } from '../../redux/modules/errors';
-import { Utils } from 'common';
-import { BamboraOverdues } from './BamboraOverdues';
-import { PaysmartOverdues } from './PaysmartOverdues';
-import { StripeOverdues } from './StripeOverdues';
-import { StripeDisputes } from './StripeDisputes';
-import { ActiveOrphans } from './ActiveOrphans';
-import { DemographicChart } from './Demographic';
-import { ProgramsChart } from './Programs';
-import { Statistics } from './Statistics';
-import { LeadsOriginChart } from './LeadsOrigin';
-import { AttendancePerDay } from './AttendancePerDay';
-import { Finances } from './Finances';
 import { actions as leadsActions } from '../../redux/modules/leads';
 import { actions as attendanceActions } from '../../redux/modules/attendance';
 import { actions as monthlyStatisticsActions } from '../../redux/modules/monthlyStatistics';
@@ -34,18 +22,70 @@ import { actions as classActions } from '../../redux/modules/classes';
 import { getAttributeValue } from '../../lib/react-kinops-components/src/utils';
 import { getTimezone } from '../leads/LeadsUtils';
 import { DashboardGrid } from './DashboardGrid';
-import { ConversationsListContainer } from '../send/ConversationsList';
-import { KidsChart } from './Kids';
-import { ProcessedPaymentsBillingChart } from './ProcessedPaymentsBilling';
-import { ScheduledPaymentsBillingChart } from './ScheduledPaymentsBilling';
-import { TodaysClasses } from './TodaysClasses';
-import { ProShopSales } from './ProShopSales';
 import {
   DASHBOARD_WIDGETS,
   defaultDashboardLayout,
   savedLayoutOf,
   usableDashboardLayout,
 } from './dashboardWidgets';
+
+// Each widget's code is downloaded only when it is on the dashboard: one that
+// is not shown costs nothing, not even its download.
+const lazyNamed = (load, name) =>
+  lazy(() => load().then(module => ({ default: module[name] })));
+const Statistics = lazyNamed(() => import('./Statistics'), 'Statistics');
+const BamboraOverdues = lazyNamed(
+  () => import('./BamboraOverdues'),
+  'BamboraOverdues',
+);
+const PaysmartOverdues = lazyNamed(
+  () => import('./PaysmartOverdues'),
+  'PaysmartOverdues',
+);
+const StripeOverdues = lazyNamed(
+  () => import('./StripeOverdues'),
+  'StripeOverdues',
+);
+const StripeDisputes = lazyNamed(
+  () => import('./StripeDisputes'),
+  'StripeDisputes',
+);
+const ActiveOrphans = lazyNamed(
+  () => import('./ActiveOrphans'),
+  'ActiveOrphans',
+);
+const DemographicChart = lazyNamed(
+  () => import('./Demographic'),
+  'DemographicChart',
+);
+const ProgramsChart = lazyNamed(() => import('./Programs'), 'ProgramsChart');
+const LeadsOriginChart = lazyNamed(
+  () => import('./LeadsOrigin'),
+  'LeadsOriginChart',
+);
+const AttendancePerDay = lazyNamed(
+  () => import('./AttendancePerDay'),
+  'AttendancePerDay',
+);
+const Finances = lazyNamed(() => import('./Finances'), 'Finances');
+const ConversationsListContainer = lazyNamed(
+  () => import('../send/ConversationsList'),
+  'ConversationsListContainer',
+);
+const KidsChart = lazyNamed(() => import('./Kids'), 'KidsChart');
+const ProcessedPaymentsBillingChart = lazyNamed(
+  () => import('./ProcessedPaymentsBilling'),
+  'ProcessedPaymentsBillingChart',
+);
+const ScheduledPaymentsBillingChart = lazyNamed(
+  () => import('./ScheduledPaymentsBilling'),
+  'ScheduledPaymentsBillingChart',
+);
+const TodaysClasses = lazyNamed(
+  () => import('./TodaysClasses'),
+  'TodaysClasses',
+);
+const ProShopSales = lazyNamed(() => import('./ProShopSales'), 'ProShopSales');
 
 const mapStateToProps = state => ({
   pathname: state.router.location.pathname,
@@ -115,7 +155,7 @@ class LoadOnMount extends Component {
     this.props.load();
   }
   render() {
-    return this.props.children;
+    return this.props.children || null;
   }
 }
 
@@ -124,7 +164,6 @@ export const HomeView = ({
   allMembers,
   membersLoading,
   billingPayments,
-  getBillingPayments,
   billingPaymentsLoading,
   billingCompany,
   programs,
@@ -419,13 +458,34 @@ export const HomeView = ({
     widget.available({ space, profile }),
   ).map(widget => ({ ...widget, render: renderers[widget.id] }));
   const availableIds = widgets.map(widget => widget.id);
+  const items = usableDashboardLayout(dashboardLayout, availableIds);
+  const shown = id => items.some(item => item.i === id);
 
   return (
     <div className="dashboard">
       <StatusMessagesContainer />
+      {/* Data more than one widget uses, loaded only if one of them is on
+          the dashboard -- and loaded again if one is added later. */}
+      {(shown('statistics') || shown('finances')) && (
+        <LoadOnMount
+          load={() =>
+            monthlyStatistics.length === 0 && fetchMonthlyStatistics()
+          }
+        />
+      )}
+      {/* Statistics loads the leads for its dates. Without it, Leads origin
+          has to: it only draws them. */}
+      {shown('leadsOrigin') &&
+        !shown('statistics') && (
+          <LoadOnMount
+            load={() =>
+              leadsByDate.length === 0 && fetchLeadsByDate({ fromDate, toDate })
+            }
+          />
+        )}
       <DashboardGrid
         widgets={widgets}
-        items={usableDashboardLayout(dashboardLayout, availableIds)}
+        items={items}
         onChange={updateDashboardLayout}
         onReset={() =>
           updateDashboardLayout(
@@ -436,6 +496,14 @@ export const HomeView = ({
     </div>
   );
 };
+
+// The page wrapper, when it is there to scroll.
+function scrollToTop() {
+  const page = $('.content').parent('div')[0];
+  if (page) {
+    page.scrollIntoView(true);
+  }
+}
 
 function getInitialDateRange() {
   const type = localStorage.getItem('statisticsViewPeriod') || 'this_week';
@@ -602,45 +670,6 @@ export const HomeContainer = compose(
             : false,
       });
     },
-    getBillingPayments: ({
-      memberItem,
-      fetchBillingPayments,
-      setBillingPayments,
-      addNotification,
-      setSystemError,
-    }) => month => {
-      let startDate, endDate;
-      if (month === 'current_month') {
-        startDate = moment
-          .utc()
-          .startOf('month')
-          .format('YYYY-MM-DD');
-        endDate = moment.utc().format('YYYY-MM-DD');
-      } else if (month === 'previous_month') {
-        startDate = moment
-          .utc()
-          .subtract(2, 'months')
-          .startOf('month')
-          .format('YYYY-MM-DD');
-        endDate = moment
-          .utc()
-          .subtract(2, 'months')
-          .endOf('month')
-          .format('YYYY-MM-DD');
-      }
-      /*      fetchBillingPayments({
-        paymentType: 'SUCCESSFUL',
-        paymentMethod: 'ALL',
-        paymentSource: 'ALL',
-        dateField: 'PAYMENT',
-        dateFrom: startDate,
-        dateTo: endDate,
-        setBillingPayments: setBillingPayments,
-        internalPaymentType: 'client_successful',
-        addNotification: addNotification,
-        setSystemError: setSystemError,
-      });*/
-    },
     // The Processed payments widget's data: this month or last month's
     // successful payments from the billing server. Only fetched when that
     // widget is on the dashboard.
@@ -697,34 +726,19 @@ export const HomeContainer = compose(
     },
   }),
   lifecycle({
+    // To the top on arriving at the dashboard -- not whenever its data
+    // changes: widgets load their data as they appear, and the page jumped
+    // back to the top each time one arrived while it was being scrolled.
     UNSAFE_componentWillReceiveProps(nextProps) {
-      // Not when the dashboard layout was just changed: the page would jump
-      // to the top after every drag.
-      if (nextProps.dashboardLayout !== this.props.dashboardLayout) {
-        return;
+      if (nextProps.pathname !== this.props.pathname) {
+        scrollToTop();
       }
-      $('.content')
-        .parent('div')[0]
-        .scrollIntoView(true);
     },
     componentDidMount() {
+      scrollToTop();
       this.props.setSidebarDisplayType('members');
-      if (
-        Utils.isMemberOf(this.props.profile, 'Billing') &&
-        getAttributeValue(this.props.space, 'Billing Company') !== 'No Billing'
-      ) {
-        if (
-          !this.props.billingPayments ||
-          this.props.billingPayments.length <= 0
-        ) {
-          this.props.getBillingPayments('current_month');
-        }
-      }
-      //      this.props.fetchLeadsByDate();
-
-      if (this.props.monthlyStatistics.length === 0) {
-        this.props.fetchMonthlyStatistics();
-      }
+      // Everything else the dashboard shows is loaded by the widgets on it
+      // (see HomeView), so nothing is fetched for a widget nobody has.
     },
     UNSAFE_componentWillUnmount() {},
   }),

@@ -475,30 +475,27 @@
   font-size: 13px;
   color: $darkgray;
 }
-.dashboard-toolbar__add {
+// Doubled up with .form-control: Bootstrap's own .form-control { width: 100% }
+// also arrives with other pages' CSS, sometimes after this file, and would
+// otherwise win and stretch the dropdown across its row.
+.dashboard-toolbar .dashboard-toolbar__add.form-control {
   width: auto;
 }
 .dashboard-empty {
   margin: 20px 10px;
 }
 .dashboard-grid {
-  .dashboard-widget {
-    display: flex;
-    flex-direction: column;
-  }
-  // The panel scrolls inside its widget when the widget is smaller than it.
-  // A pop-up table inside (the Statistics details) is positioned against the
-  // widget itself, so it still opens over its neighbours rather than being cut off.
+  // Each widget is as tall as its content (DashboardGrid measures it), so
+  // nothing scrolls inside one and only the page scrolls. A pop-up table
+  // inside (the Statistics details) is positioned against the widget, so it
+  // opens over its neighbours.
   .dashboard-widget__body {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
+    overflow: visible;
   }
   // Each panel fills its widget, instead of the half-width columns and floats
   // the fixed dashboard laid them out with.
   .charts {
     clear: none;
-    height: 100%;
     .chart2Column .col1,
     .chart2Column .col2,
     .chart1Column .col {
@@ -515,6 +512,53 @@
   .memberStatistics {
     max-width: none;
   }
+}
+// Statistics' detail tables, opened by clicking a figure. On the fixed
+// dashboard they were placed against the page; inside a widget the same
+// offsets put them in the wrong place and over the widgets around them. So
+// here each opens as a panel in the middle of the screen, above everything,
+// scrolling inside itself if it is taller than the screen.
+.dashboard .dashboard-grid {
+  .leadStatistics .statItems .statItem .leads,
+  .memberStatistics .statItems .statItem .members,
+  .memberStatistics .statItems .statItem .members.retentionRates {
+    position: fixed;
+    top: 10vh !important;
+    left: 50% !important;
+    transform: translateX(-50%);
+    width: 850px !important;
+    max-width: 95vw;
+    max-height: 80vh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    z-index: 1050;
+    border-radius: 6px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  }
+  .memberStatistics .statItems .statItem .members.retentionRates {
+    width: 1000px !important;
+  }
+}
+// A chart's members (or leads, or attendances) list, shown in place of the
+// chart when a part of it is clicked, is kept at least as tall as the chart.
+// A short list otherwise shrank the whole widget, and everything below it
+// jumped up. A long list still makes the widget taller. The heights are each
+// chart's own ResponsiveContainer minHeight (Programs and Demographic 347,
+// Leads origin and Attendance per day 370).
+.dashboard-grid {
+  .chart5 .memberChartDetails,
+  .chart4 .memberChartDetails {
+    min-height: 347px;
+  }
+  .chart6 .memberChartDetails,
+  .chart7 .memberChartDetails {
+    min-height: 370px;
+  }
+}
+// What DashboardGrid measures to size a widget. flow-root makes it contain
+// floated content and its children's margins, so all of it is counted.
+.dashboard-widget__measure {
+  display: flow-root;
 }
 .dashboard-grid--editing {
   .dashboard-widget {
@@ -568,19 +612,25 @@
   border: 1px solid $gray2;
   border-radius: 8px;
 }
+// Title, then any controls. On a narrow widget the controls wrap onto the
+// next line instead of running over the title.
 .dashboard-card__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   margin-bottom: 8px;
 }
 .dashboard-card__title {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font-size: 18px;
   text-transform: uppercase;
 }
-.dashboard-card__select {
+// See .dashboard-toolbar__add: kept at its own width whatever CSS loads later.
+.dashboard-card__header .dashboard-card__select.form-control {
+  flex: 0 0 auto;
   width: auto;
 }
 .dashboard-classes {

@@ -1,4 +1,5 @@
-import React, { Component } from 'react';
+import React, { Component, Suspense } from 'react';
+import ReactSpinner from 'react16-spinjs';
 import { Responsive, WidthProvider } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
@@ -8,6 +9,7 @@ import {
   DASHBOARD_MARGIN,
   DASHBOARD_ROW_HEIGHT,
   DASHBOARD_WIDGETS,
+  rowsForHeight,
   savedLayoutOf,
   withWidget,
   withoutWidget,
@@ -28,9 +30,56 @@ const minimumsOf = id => {
 };
 
 /**
+ * Reports its content's height whenever it changes -- data arriving, a table
+ * opening, the widget being made narrower and its content wrapping.
+ */
+class MeasuredHeight extends Component {
+  componentDidMount() {
+    this.report();
+    if (window.ResizeObserver) {
+      this.observer = new window.ResizeObserver(() => this.report());
+      this.observer.observe(this.element);
+    }
+  }
+
+  componentDidUpdate() {
+    // Without ResizeObserver (very old browsers), at least after each render.
+    if (!this.observer) {
+      this.report();
+    }
+  }
+
+  componentWillUnmount() {
+    if (this.observer) {
+      this.observer.disconnect();
+    }
+  }
+
+  report() {
+    if (this.element) {
+      this.props.onHeight(this.element.offsetHeight);
+    }
+  }
+
+  render() {
+    return (
+      // dashboard-widget__measure holds in floats (the Statistics tiles), so
+      // their height is counted -- without it the widget came out too short
+      // and the one below sat on top of it.
+      <div
+        className="dashboard-widget__measure"
+        ref={element => (this.element = element)}
+      >
+        {this.props.children}
+      </div>
+    );
+  }
+}
+
+/**
  * The staff member's own dashboard: widgets on a 12-column grid that, after
- * pressing Customise, can be dragged by their title bar, resized from the
- * corner, removed and added back. A widget dropped anywhere snaps to the grid
+ * pressing Customise, can be dragged by their title bar, made wider or
+ * narrower, removed and added back. Each is as tall as its content. A widget dropped anywhere snaps to the grid
  * and the rest close up beneath it. Every change goes to onChange at once, to
  * be saved on the person's profile -- there is no separate Save step.
  *
@@ -38,7 +87,27 @@ const minimumsOf = id => {
  * items: the layout to show, already checked (see usableDashboardLayout).
  */
 export class DashboardGrid extends Component {
-  state = { editing: false, breakpoint: 'lg' };
+  // fitRows: the rows each widget's content needs, as last measured.
+  state = { editing: false, breakpoint: 'lg', fitRows: {} };
+
+  fitted = id => height => {
+    const rows = rowsForHeight(height);
+    if (this.state.fitRows[id] !== rows) {
+      this.setState(state => ({ fitRows: { ...state.fitRows, [id]: rows } }));
+    }
+  };
+
+  // Every widget is as tall as its content, as the panels were on the fixed
+  // dashboard, so only its width can be changed. Nothing scrolls inside a
+  // widget: a scrolling widget caught the mouse wheel and made the page
+  // stick while scrolling past it.
+  gridItemOf = item => ({
+    ...item,
+    ...minimumsOf(item.i),
+    h: this.state.fitRows[item.i] || item.h,
+    minH: 1,
+    resizeHandles: ['e'],
+  });
 
   change(items) {
     const next = savedLayoutOf(items);
@@ -155,7 +224,7 @@ export class DashboardGrid extends Component {
             editing ? ' dashboard-grid--editing' : ''
           }`}
           layouts={{
-            lg: shown.map(item => ({ ...item, ...minimumsOf(item.i) })),
+            lg: shown.map(this.gridItemOf),
           }}
           breakpoints={BREAKPOINTS}
           cols={COLS}
@@ -177,27 +246,34 @@ export class DashboardGrid extends Component {
             const widget = widgets.find(w => w.id === item.i);
             return (
               <div key={item.i} className="dashboard-widget">
-                {editing && (
-                  <div className="dashboard-widget__bar">
-                    <span
-                      className="dashboard-widget__handle"
-                      title="Drag to move"
-                    >
-                      <i className="fa fa-arrows fa-fw" aria-hidden="true" />{' '}
-                      {widget.title}
-                    </span>
-                    <button
-                      type="button"
-                      className="close"
-                      aria-label={`Remove ${widget.title}`}
-                      title={`Remove ${widget.title}`}
-                      onClick={() => this.remove(item.i)}
-                    >
-                      <span aria-hidden="true">&times;</span>
-                    </button>
+                <MeasuredHeight onHeight={this.fitted(item.i)}>
+                  {editing && (
+                    <div className="dashboard-widget__bar">
+                      <span
+                        className="dashboard-widget__handle"
+                        title="Drag to move"
+                      >
+                        <i className="fa fa-arrows fa-fw" aria-hidden="true" />{' '}
+                        {widget.title}
+                      </span>
+                      <button
+                        type="button"
+                        className="close"
+                        aria-label={`Remove ${widget.title}`}
+                        title={`Remove ${widget.title}`}
+                        onClick={() => this.remove(item.i)}
+                      >
+                        <span aria-hidden="true">&times;</span>
+                      </button>
+                    </div>
+                  )}
+                  <div className="dashboard-widget__body">
+                    {/* The widget's code arrives on first show. */}
+                    <Suspense fallback={<ReactSpinner />}>
+                      {widget.render()}
+                    </Suspense>
                   </div>
-                )}
-                <div className="dashboard-widget__body">{widget.render()}</div>
+                </MeasuredHeight>
               </div>
             );
           })}

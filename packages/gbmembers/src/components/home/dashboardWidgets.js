@@ -24,7 +24,8 @@ const usesStripe = space =>
  * and drops out of a saved layout if their role changes.
  *
  * `layout` is where it goes on a new dashboard: x and w in columns (of 12),
- * h in rows. minW and minH stop it being shrunk past usable. `optional`
+ * h in rows -- the height a widget starts at until its content is measured.
+ * minW stops it being made too narrow to use. `optional`
  * widgets are left off a new dashboard and only offered under Add a widget.
  */
 export const DASHBOARD_WIDGETS = [
@@ -165,6 +166,12 @@ export const DASHBOARD_WIDGETS = [
     layout: { x: 6, w: 6, h: 16, minW: 4, minH: 8 },
   },
 ];
+
+/** The rows a widget needs to show this many pixels of content. */
+export const rowsForHeight = px => {
+  const gap = DASHBOARD_MARGIN[1];
+  return Math.max(1, Math.ceil((px + gap) / (DASHBOARD_ROW_HEIGHT + gap)));
+};
 
 const byId = id => DASHBOARD_WIDGETS.find(widget => widget.id === id);
 
