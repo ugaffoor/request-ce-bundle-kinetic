@@ -40,7 +40,7 @@ export class ChangeStatusModal extends Component {
       this.props.memberItem.values['Billing User'] === 'YES'
     ) {
       if (familyMembers !== null && familyMembers !== undefined) {
-        var dependants = JSON.parse(familyMembers);
+        var dependants = [...new Set(JSON.parse(familyMembers))];
         if (dependants.length === 0 || dependants.length === 1) {
           return true;
         }
@@ -56,7 +56,7 @@ export class ChangeStatusModal extends Component {
 
     //   	if (this.props.memberItem.id===parentMember && familyMembers!==null && familyMembers!==undefined){
     if (familyMembers !== null && familyMembers !== undefined) {
-      var dependants = JSON.parse(familyMembers);
+      var dependants = [...new Set(JSON.parse(familyMembers))];
       var isPrimary = false;
       dependants.forEach(id => {
         if (id !== this.props.memberItem.id) {

@@ -1506,74 +1506,122 @@ export function* fetchPaymentHistory(action) {
       bamboraCustomerId: action.payload.bamboraCustomerId,
     };
     console.log('action:' + action.payload);
-    axios
-      .post(appSettings.kineticBillingServerUrl + getPaymentsUrl, args)
-      .then(result => {
-        if (result.data.error && result.data.error > 0) {
-          console.log(result.data.errorMessage);
-          action.payload.addNotification(
-            NOTICE_TYPES.ERROR,
-            result.data.errorMessage,
-            'Get Payment History',
-          );
-        } else {
-          if (
-            appSettings.billingCompany === 'Bambora' ||
-            appSettings.billingCompany === 'Stripe'
-          ) {
-            let paymentsData = result.data.data;
-            args = {};
-            args.space = appSettings.spaceSlug;
-            args.billingService = appSettings.billingCompany;
-            args.dateFrom = action.payload.dateFrom;
-            args.dateTo = action.payload.dateTo;
-            args.customerId = action.payload.billingRef;
-            args.timezoneOffset = null;
-            args.timezone = action.payload.timezone;
-            args.bamboraCutoverDate = action.payload.bamboraCutoverDate;
-            args.stripeCutoverDate = action.payload.stripeCutoverDate;
-
-            axios
-              .post(appSettings.kineticBillingServerUrl + getRefundsUrl, args)
-              .then(result => {
-                if (result.data.error && result.data.error > 0) {
-                  console.log(
-                    'fetchCustomerRefunds 2 Error: ' + result.data.errorMessage,
-                  );
-                  if (action.payload.addNotification) {
-                    action.payload.addNotification(
-                      NOTICE_TYPES.ERROR,
-                      result.data.errorMessage,
-                      'Get Customer Refunds',
-                    );
-                  }
-                } else {
-                  action.payload.setPaymentHistory({
-                    paymentType: action.payload.paymentType,
-                    data: result.data.data.concat(paymentsData),
-                    dateFrom: action.payload.dateFrom,
-                    dateTo: action.payload.dateTo,
-                  });
-                }
-              })
-              .catch(error => {
-                console.log(util.inspect(error));
-                action.payload.setSystemError(error);
-              });
+    const makePaymentsRequest = (retries = 1) => {
+      axios
+        .post(appSettings.kineticBillingServerUrl + getPaymentsUrl, args)
+        .then(result => {
+          if (result.data.error && result.data.error > 0) {
+            console.log(result.data.errorMessage);
+            action.payload.addNotification(
+              NOTICE_TYPES.ERROR,
+              result.data.errorMessage,
+              'Get Payment History',
+            );
           } else {
-            action.payload.setPaymentHistory({
-              paymentType: action.payload.paymentType,
-              data: result.data.data,
-              dateFrom: action.payload.dateFrom,
-              dateTo: action.payload.dateTo,
-            });
+            if (
+              appSettings.billingCompany === 'Bambora' ||
+              appSettings.billingCompany === 'Stripe'
+            ) {
+              let paymentsData = result.data.data;
+              const refundArgs = {};
+              refundArgs.space = appSettings.spaceSlug;
+              refundArgs.billingService = appSettings.billingCompany;
+              refundArgs.dateFrom = action.payload.dateFrom;
+              refundArgs.dateTo = action.payload.dateTo;
+              refundArgs.customerId = action.payload.billingRef;
+              refundArgs.timezoneOffset = null;
+              refundArgs.timezone = action.payload.timezone;
+              refundArgs.bamboraCutoverDate = action.payload.bamboraCutoverDate;
+              refundArgs.stripeCutoverDate = action.payload.stripeCutoverDate;
+
+              const makeRefundsRequest = (refundRetries = 1) => {
+                axios
+                  .post(
+                    appSettings.kineticBillingServerUrl + getRefundsUrl,
+                    refundArgs,
+                  )
+                  .then(result => {
+                    if (result.data.error && result.data.error > 0) {
+                      console.log(
+                        'fetchCustomerRefunds 2 Error: ' +
+                          result.data.errorMessage,
+                      );
+                      if (action.payload.addNotification) {
+                        action.payload.addNotification(
+                          NOTICE_TYPES.ERROR,
+                          result.data.errorMessage,
+                          'Get Customer Refunds',
+                        );
+                      }
+                    } else {
+                      action.payload.setPaymentHistory({
+                        paymentType: action.payload.paymentType,
+                        data: result.data.data.concat(paymentsData),
+                        dateFrom: action.payload.dateFrom,
+                        dateTo: action.payload.dateTo,
+                      });
+                    }
+                  })
+                  .catch(error => {
+                    const status = error.response && error.response.status;
+                    if (
+                      refundRetries > 0 &&
+                      (status === 504 || status === 503 || !error.response)
+                    ) {
+                      console.log(
+                        'fetchPaymentHistory refunds timed out, retrying...',
+                      );
+                      setTimeout(
+                        () => makeRefundsRequest(refundRetries - 1),
+                        2000,
+                      );
+                    } else {
+                      console.log(
+                        'fetchPaymentHistory refunds error:',
+                        util.inspect(error),
+                      );
+                      if (action.payload.addNotification) {
+                        action.payload.addNotification(
+                          NOTICE_TYPES.ERROR,
+                          'Refunds request timed out. Please try again.',
+                          'Get Customer Refunds',
+                        );
+                      }
+                    }
+                  });
+              };
+              makeRefundsRequest();
+            } else {
+              action.payload.setPaymentHistory({
+                paymentType: action.payload.paymentType,
+                data: result.data.data,
+                dateFrom: action.payload.dateFrom,
+                dateTo: action.payload.dateTo,
+              });
+            }
           }
-        }
-      })
-      .catch(error => {
-        console.log(error.response);
-        //action.payload.setSystemError(error);
-      });
+        })
+        .catch(error => {
+          const status = error.response && error.response.status;
+          if (
+            retries > 0 &&
+            (status === 504 || status === 503 || !error.response)
+          ) {
+            console.log('fetchPaymentHistory timed out, retrying...');
+            setTimeout(() => makePaymentsRequest(retries - 1), 2000);
+          } else {
+            console.log('fetchPaymentHistory error:', error.response);
+            if (action.payload.addNotification) {
+              action.payload.addNotification(
+                NOTICE_TYPES.ERROR,
+                'Payment history request timed out. Please try again.',
+                'Get Payment History',
+              );
+            }
+          }
+        });
+    };
+    makePaymentsRequest();
     yield put(actions.setDummy());
   } catch (error) {
     console.log('Error in fetchPaymentHistory: ' + util.inspect(error));
