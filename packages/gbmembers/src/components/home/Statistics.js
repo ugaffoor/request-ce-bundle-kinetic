@@ -1,11 +1,12 @@
 import React, { Component } from 'react';
-import moment from 'moment';
+import moment from 'moment-timezone';
 import {
   getJson,
   memberStatusInDates,
   memberPreviousStatus,
   getLocalePreference,
 } from '../Member/MemberUtils';
+import { getTimezone } from '../leads/LeadsUtils';
 import $ from 'jquery';
 import ReactTable from 'react-table';
 import { KappNavLink as NavLink } from 'common';
@@ -1145,7 +1146,19 @@ export class Statistics extends Component {
         }
       } 
     } else { */
-    info = ' (' + moment(history[idx]['contactDate']).format('L h:mmA') + ')';
+    const tz = getTimezone(
+      this.props.profile.timezone,
+      this.props.space.defaultTimezone,
+    );
+    const formats = [
+      'YYYY-MM-DD HH:mm',
+      'YYYYMMDDTHH:mm:ssZ',
+      'YYYY-MM-DDTHH:mm:ssZ',
+    ];
+    info =
+      ' (' +
+      moment.tz(history[idx]['contactDate'], formats, tz).format('L h:mmA') +
+      ')';
     //    }
     return lead.values['First Name'] + ' ' + lead.values['Last Name'] + info;
   }
@@ -1156,7 +1169,12 @@ export class Statistics extends Component {
         ? getJson(lead.values['History'])
         : {};
 
-    return moment(history[idx]['contactDate']);
+    const formats = [
+      'YYYY-MM-DD HH:mm',
+      'YYYYMMDDTHH:mm:ssZ',
+      'YYYY-MM-DDTHH:mm:ssZ',
+    ];
+    return moment(history[idx]['contactDate'], formats);
   }
   getLeadTableData(leads, sortOrder) {
     leads = leads.sort(function(lead1, lead2) {

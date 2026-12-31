@@ -113,19 +113,19 @@ export class MembershipReceiptToPrint extends React.Component {
       item => (subTotal = subTotal + Number.parseFloat(item.fee)),
     );
 
-    if (
-      getAttributeValue(this.props.space, 'Ignore Admin Fee') !== 'YES' &&
-      getAttributeValue(this.props.space, 'Admin Fee Charge') !== undefined &&
-      getAttributeValue(this.props.space, 'Admin Fee Charge') !== null
-    ) {
+    if (getAttributeValue(this.props.space, 'Ignore Admin Fee') !== 'YES') {
+      const memberAdminFee = this.props.memberItem.values['Admin Fee'];
       if (
-        this.props.memberItem.values['Admin Fee'] !== undefined &&
-        this.props.memberItem.values['Admin Fee'] !== null &&
-        this.props.memberItem.values['Admin Fee'] !== '' &&
-        !this.props.memberItem.values['Admin Fee'].includes('%')
+        memberAdminFee !== undefined &&
+        memberAdminFee !== null &&
+        memberAdminFee !== '' &&
+        !memberAdminFee.includes('%')
       ) {
-        adminFee = this.props.memberItem.values['Admin Fee'];
-      } else {
+        adminFee = memberAdminFee;
+      } else if (
+        getAttributeValue(this.props.space, 'Admin Fee Charge') !== undefined &&
+        getAttributeValue(this.props.space, 'Admin Fee Charge') !== null
+      ) {
         var adminFeePerc =
           Number.parseFloat(
             getAttributeValue(this.props.space, 'Admin Fee Charge', '').replace(
@@ -323,13 +323,21 @@ export class MembershipReceiptToPrint extends React.Component {
             )}
         </span>
         {this.props.paymentMethod !== 'Cash' &&
-          getAttributeValue(this.props.space, 'Billing Company') ===
-            'Bambora' &&
+          (getAttributeValue(this.props.space, 'Billing Company') ===
+            'Bambora' ||
+            getAttributeValue(this.props.space, 'Billing Company') ===
+              'Stripe') &&
           getAttributeValue(this.props.space, 'Ignore Admin Fee') !== 'YES' &&
-          this.props.payment.paymentSource !== 'Manual Registration Fee' &&
-          this.props.payment.paymentSource !== 'Member Registration Fee' &&
-          this.state.memberStatus !== 'Frozen' &&
-          this.state.memberStatus !== 'Pending Freeze' && (
+          this.state.adminFee !== 0 &&
+          (this.props.memberItem.values['Admin Fee'] !== undefined &&
+          this.props.memberItem.values['Admin Fee'] !== null &&
+          this.props.memberItem.values['Admin Fee'] !== '' &&
+          !this.props.memberItem.values['Admin Fee'].includes('%')
+            ? true
+            : this.props.payment.paymentSource !== 'Manual Registration Fee' &&
+              this.props.payment.paymentSource !== 'Member Registration Fee' &&
+              this.state.memberStatus !== 'Frozen' &&
+              this.state.memberStatus !== 'Pending Freeze') && (
             <span className="total">
               <span className="label">
                 <I18n>
@@ -352,8 +360,10 @@ export class MembershipReceiptToPrint extends React.Component {
             </span>
           )}
         {this.props.paymentMethod !== 'Cash' &&
-          getAttributeValue(this.props.space, 'Billing Company') ===
-            'Bambora' &&
+          (getAttributeValue(this.props.space, 'Billing Company') ===
+            'Bambora' ||
+            getAttributeValue(this.props.space, 'Billing Company') ===
+              'Stripe') &&
           getAttributeValue(this.props.space, 'TAX 1 Value') !== '' &&
           getAttributeValue(this.props.space, 'TAX 1 Value') !== undefined &&
           getAttributeValue(this.props.space, 'TAX 1 Value') !== null &&
@@ -379,8 +389,10 @@ export class MembershipReceiptToPrint extends React.Component {
             </span>
           )}
         {this.props.paymentMethod !== 'Cash' &&
-          getAttributeValue(this.props.space, 'Billing Company') ===
-            'Bambora' &&
+          (getAttributeValue(this.props.space, 'Billing Company') ===
+            'Bambora' ||
+            getAttributeValue(this.props.space, 'Billing Company') ===
+              'Stripe') &&
           getAttributeValue(this.props.space, 'TAX 2 Value') !== '' &&
           getAttributeValue(this.props.space, 'TAX 2 Value') !== undefined &&
           getAttributeValue(this.props.space, 'TAX 2 Value') !== null &&

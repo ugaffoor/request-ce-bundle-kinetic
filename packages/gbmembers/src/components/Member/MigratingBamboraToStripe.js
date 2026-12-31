@@ -83,6 +83,17 @@ const getNextBillingDate = m => {
     periodCount = 4;
   } else if (paymentPeriod === 'Monthly') {
     period = 'months';
+  } else if (paymentPeriod === 'Quarterly') {
+    periodCount = 3;
+    period = 'months';
+  } else if (paymentPeriod === '4 Months') {
+    periodCount = 4;
+    period = 'months';
+  } else if (paymentPeriod === '6 Months') {
+    periodCount = 6;
+    period = 'months';
+  } else if (paymentPeriod === 'Yearly') {
+    period = 'years';
   }
 
   var lastPayment = billingStartDate.clone();
