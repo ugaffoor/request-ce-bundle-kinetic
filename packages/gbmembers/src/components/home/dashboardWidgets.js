@@ -1,6 +1,7 @@
 import { Utils } from 'common';
 import { getAttributeValue } from '../../lib/react-kinops-components/src/utils';
 import { canUseConversations } from '../../lib/conversationAccess';
+import { cleanReportConfig } from './dashboardReports';
 
 // The dashboard grid: 12 columns, each row 20px tall with 10px between rows,
 // so h rows make h * 30 - 10 pixels.
@@ -27,6 +28,8 @@ const usesStripe = space =>
  * h in rows -- the height a widget starts at until its content is measured.
  * minW stops it being made too narrow to use. `optional`
  * widgets are left off a new dashboard and only offered under Add a widget.
+ * A `multiple` widget can be added any number of times, each copy with its
+ * own settings (see REPORT_WIDGET).
  */
 export const DASHBOARD_WIDGETS = [
   {
@@ -36,11 +39,27 @@ export const DASHBOARD_WIDGETS = [
     layout: { x: 0, w: 12, h: 26, minW: 6, minH: 8 },
   },
   {
+    // Small report tiles: one figure each (see dashboardReports.js).
+    id: 'report',
+    title: 'Small report',
+    optional: true,
+    multiple: true,
+    available: ({ space }) => !franchisor(space),
+    layout: { x: 0, w: 3, h: 6, minW: 2, minH: 3 },
+  },
+  {
     id: 'todaysClasses',
     title: 'Today’s classes',
     optional: true,
     available: ({ space }) => !franchisor(space),
     layout: { x: 0, w: 6, h: 14, minW: 3, minH: 6 },
+  },
+  {
+    id: 'birthdays',
+    title: 'Today’s birthdays',
+    optional: true,
+    available: ({ space }) => !franchisor(space),
+    layout: { x: 6, w: 6, h: 10, minW: 3, minH: 4 },
   },
   {
     id: 'activeOrphans',
@@ -173,7 +192,17 @@ export const rowsForHeight = px => {
   return Math.max(1, Math.ceil((px + gap) / (DASHBOARD_ROW_HEIGHT + gap)));
 };
 
-const byId = id => DASHBOARD_WIDGETS.find(widget => widget.id === id);
+// A small report on the dashboard is "report-<something unique>", with its
+// settings in the layout item's `config`.
+export const REPORT_WIDGET = 'report';
+const REPORT_PREFIX = REPORT_WIDGET + '-';
+
+/** Which widget a layout item is: its id, or 'report' for a small report. */
+export const widgetTypeOf = itemId =>
+  String(itemId).startsWith(REPORT_PREFIX) ? REPORT_WIDGET : itemId;
+
+const byId = id =>
+  DASHBOARD_WIDGETS.find(widget => widget.id === widgetTypeOf(id));
 
 const toItem = (widget, y) => ({
   i: widget.id,
@@ -220,7 +249,13 @@ export const usableDashboardLayout = (saved, availableIds) => {
   const seen = {};
   const items = saved.items
     .filter(item => {
-      const keep = !!item && availableIds.includes(item.i) && !seen[item.i];
+      const keep =
+        !!item &&
+        availableIds.includes(widgetTypeOf(item.i)) &&
+        !seen[item.i] &&
+        // A small report must still have settings it can show.
+        (widgetTypeOf(item.i) !== REPORT_WIDGET ||
+          !!cleanReportConfig(item.config));
       if (keep) {
         seen[item.i] = true;
       }
@@ -235,6 +270,9 @@ export const usableDashboardLayout = (saved, availableIds) => {
         y: whole(item.y, 0, 10000),
         w,
         h: whole(item.h, minH, 200),
+        ...(widgetTypeOf(item.i) === REPORT_WIDGET
+          ? { config: cleanReportConfig(item.config) }
+          : {}),
       };
     });
   return items.length || saved.items.length === 0
@@ -252,10 +290,45 @@ export const withWidget = (items, id) => {
   return items.concat({ ...toItem(widget, bottom), x: 0 });
 };
 
+const bottomOf = items =>
+  items.reduce((max, item) => Math.max(max, item.y + item.h), 0);
+
+/** Adds a small report at the bottom, with these settings. */
+export const withReport = (items, config, now = Date.now()) => {
+  const clean = cleanReportConfig(config);
+  if (!clean) {
+    return items;
+  }
+  const { layout } = byId(REPORT_WIDGET);
+  let id;
+  do {
+    id = REPORT_PREFIX + (now++).toString(36);
+  } while (items.some(item => item.i === id));
+  return items.concat({
+    i: id,
+    x: 0,
+    y: bottomOf(items),
+    w: layout.w,
+    h: layout.h,
+    config: clean,
+  });
+};
+
+/** Changes what one small report shows. */
+export const withReportConfig = (items, id, config) => {
+  const clean = cleanReportConfig(config);
+  return clean
+    ? items.map(item => (item.i === id ? { ...item, config: clean } : item))
+    : items;
+};
+
 /** Takes a widget off the dashboard; it can be added back from the list. */
 export const withoutWidget = (items, id) => items.filter(item => item.i !== id);
 
 /** Only what is worth saving from the grid's own layout objects. */
 export const savedLayoutOf = items => ({
-  items: items.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })),
+  items: items.map(
+    ({ i, x, y, w, h, config }) =>
+      config ? { i, x, y, w, h, config } : { i, x, y, w, h },
+  ),
 });

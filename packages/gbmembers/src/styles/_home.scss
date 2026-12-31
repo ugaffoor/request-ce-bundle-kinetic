@@ -486,11 +486,12 @@
 }
 .dashboard-grid {
   // Each widget is as tall as its content (DashboardGrid measures it), so
-  // nothing scrolls inside one and only the page scrolls. A pop-up table
-  // inside (the Statistics details) is positioned against the widget, so it
-  // opens over its neighbours.
+  // nothing scrolls up and down inside one and only the page scrolls. Content
+  // wider than its widget -- a long table in a narrow one -- scrolls sideways
+  // instead of being cut off; with nothing to scroll vertically, the mouse
+  // wheel still moves the page.
   .dashboard-widget__body {
-    overflow: visible;
+    overflow-x: auto;
   }
   // Each panel fills its widget, instead of the half-width columns and floats
   // the fixed dashboard laid them out with.
@@ -557,8 +558,12 @@
 }
 // What DashboardGrid measures to size a widget. flow-root makes it contain
 // floated content and its children's margins, so all of it is counted.
+// The padding is inside what is measured, so it is part of the widget's height
+// and its content never runs up to (or past) the widget's edges.
 .dashboard-widget__measure {
   display: flow-root;
+  box-sizing: border-box;
+  padding: 8px;
 }
 .dashboard-grid--editing {
   .dashboard-widget {
@@ -658,5 +663,104 @@
   gap: 24px;
   > div {
     flex: 1 1 200px;
+  }
+}
+
+// Today's birthdays: the birthday icon beside the title, and one person a line.
+.dashboard-birthdays__icon {
+  width: 22px;
+  height: 22px;
+  vertical-align: -3px;
+}
+.dashboard-birthdays li {
+  padding: 4px 0;
+  border-bottom: 1px solid $gray2;
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+// A small report: what it is, what it is about, one big figure, and how it
+// compares with the period before.
+.dashboard-report {
+  min-height: 100%;
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid $gray2;
+  border-radius: 8px;
+  text-align: center;
+}
+.dashboard-report__label {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: $darkgray;
+}
+.dashboard-report__about {
+  font-size: 13px;
+  color: $gray;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dashboard-report__value {
+  margin: 4px 0;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  color: $darkgray;
+}
+.dashboard-report__change {
+  font-size: 12px;
+  color: $gray;
+  &.is-up {
+    color: #2e8540;
+  }
+  &.is-down {
+    color: #c0392b;
+  }
+}
+.dashboard-report__detail {
+  margin-top: 2px;
+  font-size: 12px;
+  color: $gray;
+}
+.dashboard-report__loading {
+  position: relative;
+  height: 60px;
+}
+// Choosing a small report's settings: in place of the figure, or in a panel
+// under the toolbar for a new one.
+.dashboard-report-form {
+  padding: 8px;
+  background: white;
+  border-radius: 8px;
+  text-align: left;
+  label {
+    margin-bottom: 2px;
+    font-size: 12px;
+  }
+}
+.dashboard-report-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.dashboard-report-new {
+  max-width: 360px;
+  margin: 6px 10px 0 auto;
+  padding: 8px;
+  border: 1px solid $gray2;
+  border-radius: 8px;
+  background: white;
+  h6 {
+    margin: 0 0 4px 8px;
+  }
+}
+.dashboard-widget__settings {
+  padding: 0 6px;
+  color: white;
+  &:hover {
+    color: white;
   }
 }

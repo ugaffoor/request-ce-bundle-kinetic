@@ -22,6 +22,7 @@ import { actions as classActions } from '../../redux/modules/classes';
 import { getAttributeValue } from '../../lib/react-kinops-components/src/utils';
 import { getTimezone } from '../leads/LeadsUtils';
 import { DashboardGrid } from './DashboardGrid';
+import { reportType } from './dashboardReports';
 import {
   DASHBOARD_WIDGETS,
   defaultDashboardLayout,
@@ -86,6 +87,12 @@ const TodaysClasses = lazyNamed(
   'TodaysClasses',
 );
 const ProShopSales = lazyNamed(() => import('./ProShopSales'), 'ProShopSales');
+const ReportTile = lazyNamed(() => import('./ReportTile'), 'ReportTile');
+const ReportForm = lazyNamed(() => import('./ReportTile'), 'ReportForm');
+const TodaysBirthdays = lazyNamed(
+  () => import('./TodaysBirthdays'),
+  'TodaysBirthdays',
+);
 
 const mapStateToProps = state => ({
   pathname: state.router.location.pathname,
@@ -120,6 +127,7 @@ const mapStateToProps = state => ({
   cashPaymentsByDate: state.member.members.cashPaymentsByDate,
   cashPaymentsByDateLoading: state.member.members.cashPaymentsByDateLoading,
   kineticBillingServerUrl: state.member.app.kineticBillingServerUrl,
+  allLeads: state.member.leads.allLeads,
   dashboardLayout: state.member.app.dashboardLayout,
   processedAndScheduledPayments:
     state.member.members.processedAndScheduledPayments,
@@ -204,6 +212,7 @@ export const HomeView = ({
   cashPaymentsByDate,
   cashPaymentsByDateLoading,
   memberInitialLoadComplete,
+  allLeads,
   membersNextPageToken,
   memberLastFetchTime,
   fetchMembers,
@@ -383,6 +392,24 @@ export const HomeView = ({
         fetchClassSchedules={fetchClassSchedules}
       />
     ),
+    // A small report: the layout item carries what it shows.
+    report: item => (
+      <ReportTile
+        config={item.config}
+        allMembers={allMembers}
+        allLeads={allLeads}
+        memberInitialLoadComplete={memberInitialLoadComplete}
+        classSchedules={classSchedules}
+        fetchingClassSchedules={fetchingClassSchedules}
+        fetchClassSchedules={fetchClassSchedules}
+      />
+    ),
+    birthdays: () => (
+      <TodaysBirthdays
+        allMembers={allMembers}
+        memberInitialLoadComplete={memberInitialLoadComplete}
+      />
+    ),
     paysmartOverdues: () => (
       <div className="homeOverdues">
         <PaysmartOverdues
@@ -457,6 +484,22 @@ export const HomeView = ({
   const widgets = DASHBOARD_WIDGETS.filter(widget =>
     widget.available({ space, profile }),
   ).map(widget => ({ ...widget, render: renderers[widget.id] }));
+  // A small report is set up with a form, and titled by what it reports.
+  const reportWidget = widgets.find(widget => widget.id === 'report');
+  if (reportWidget) {
+    reportWidget.titleOf = item => reportType(item.config.type).label;
+    reportWidget.renderForm = (config, onSave, onCancel) => (
+      <ReportForm
+        config={config}
+        onSave={onSave}
+        onCancel={onCancel}
+        allMembers={allMembers}
+        classSchedules={classSchedules}
+        fetchingClassSchedules={fetchingClassSchedules}
+        fetchClassSchedules={fetchClassSchedules}
+      />
+    );
+  }
   const availableIds = widgets.map(widget => widget.id);
   const items = usableDashboardLayout(dashboardLayout, availableIds);
   const shown = id => items.some(item => item.i === id);

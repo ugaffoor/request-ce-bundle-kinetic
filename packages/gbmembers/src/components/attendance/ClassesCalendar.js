@@ -300,7 +300,8 @@ export class ClassesCalendar extends Component {
     textColour,
     isSelected,
   }) => {
-    if (colour !== undefined) {
+    // Kinetic gives null for an unset Colour: fall back to the program's colour.
+    if (colour) {
       return {
         style: {
           backgroundColor: colour,

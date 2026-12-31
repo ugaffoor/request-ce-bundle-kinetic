@@ -304,7 +304,9 @@ export function formatPhone(phone, mask) {
   return formatted;
 }
 
-export function isBirthday(member) {
+// Whether today (or `now`) is the member's birthday. Someone born on
+// 29 February has theirs on the 28th in a year with no 29th.
+export function isBirthday(member, now) {
   if (member == null) return false;
   if (
     member.values['DOB'] === undefined ||
@@ -313,11 +315,13 @@ export function isBirthday(member) {
   )
     return false;
   let dob = moment(member.values['DOB'], 'YYYY-MM-DD');
-  let today = moment();
+  let today = moment(now);
+  if (!dob.isValid()) return false;
 
-  return dob.date() == today.date() && dob.month() === today.month()
-    ? true
-    : false;
+  if (dob.month() === 1 && dob.date() === 29 && !today.isLeapYear()) {
+    return today.month() === 1 && today.date() === 28;
+  }
+  return dob.date() === today.date() && dob.month() === today.month();
 }
 export function getUseBillingSystem(space, member) {
   if (
