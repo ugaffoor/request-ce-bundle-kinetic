@@ -864,18 +864,6 @@ export const replyRefFor = message => ({
  */
 export const pollPreview = question => `📊 ${question}`;
 
-/**
- * The choices after tapping an option: a single-answer poll moves the vote
- * (or takes it back when tapped again); a multiple-answer poll toggles it.
- * Must match nextPollChoices in the app.
- */
-export const nextPollChoices = (poll, current, option) => {
-  if (current.includes(option)) {
-    return current.filter(o => o !== option);
-  }
-  return poll.multiple ? current.concat(option) : [option];
-};
-
 const pollVotes = raw => {
   const votes = {};
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {

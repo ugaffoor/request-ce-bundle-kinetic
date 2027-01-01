@@ -29,7 +29,6 @@ import {
   indexMembersById,
   participantName,
   pollPreview,
-  nextPollChoices,
   conversationTitle,
   lastMessageSenderLabel,
   isConversationCleared,
@@ -81,7 +80,6 @@ const mapDispatchToProps = {
   sendMessage: conversationActions.sendMessage,
   deleteMessage: conversationActions.deleteMessage,
   editMessage: conversationActions.editMessage,
-  votePoll: conversationActions.votePoll,
   markConversationRead: conversationActions.markConversationRead,
   clearConversation: conversationActions.clearConversation,
   deleteConversation: conversationActions.deleteConversation,
@@ -813,9 +811,9 @@ export class Conversations extends Component {
 
   /**
    * A poll in the thread, drawn as WhatsApp draws one: the question, each
-   * option with its count and a bar for its share of the voters, and the
-   * viewer's own choices ticked. Clicking an option votes; clicking it again
-   * takes the vote back. "View votes" names who chose what.
+   * option with its count and a bar for its share of the voters. Results
+   * only: members answer in the BJJ Members app, never staff here. "View
+   * votes" names who chose what.
    */
   renderPoll(conversation, message, membersById) {
     const { poll } = message;
@@ -826,12 +824,6 @@ export class Conversations extends Component {
     const voterCount = Object.keys(votes).filter(
       id => (votes[id] || []).length > 0,
     ).length;
-    const mineNow = (viewerId && votes[viewerId]) || [];
-    // firestore.rules: only the thread's participants may vote.
-    const canVote =
-      !!viewerId &&
-      !!conversation &&
-      (conversation.participantIds || []).includes(viewerId);
     const shown = this.state.pollVotesShown === message.id;
     const nameOf = id =>
       id === viewerId ? 'You' : participantName(id, membersById);
@@ -840,37 +832,16 @@ export class Conversations extends Component {
       <div className="poll">
         <div className="poll__question">{poll.question}</div>
         <small className="poll__hint">
-          {poll.multiple ? 'Select one or more' : 'Select one'}
+          {poll.multiple ? 'One or more answers' : 'One answer'} · members
+          answer in the BJJ Members app
         </small>
         <ul className="list-unstyled poll__options">
           {poll.options.map(option => {
             const voters = votersFor(option);
-            const chosen = mineNow.includes(option);
             const share = voterCount ? voters.length / voterCount : 0;
-            const mark = poll.multiple
-              ? chosen
-                ? 'fa-check-square'
-                : 'fa-square-o'
-              : chosen
-                ? 'fa-dot-circle-o'
-                : 'fa-circle-o';
             return (
               <li key={option}>
-                <button
-                  type="button"
-                  className="poll__option"
-                  aria-pressed={chosen}
-                  disabled={!canVote}
-                  onClick={() =>
-                    this.props.votePoll({
-                      conversationId: conversation.id,
-                      messageId: message.id,
-                      voterId: viewerId,
-                      choices: nextPollChoices(poll, mineNow, option),
-                    })
-                  }
-                >
-                  <i className={`fa fa-fw ${mark}`} aria-hidden="true" />
+                <div className="poll__option">
                   <span className="poll__option-text">{option}</span>
                   <span className="poll__count">{voters.length}</span>
                   <span className="poll__track" aria-hidden="true">
@@ -879,7 +850,7 @@ export class Conversations extends Component {
                       style={{ width: `${Math.round(share * 100)}%` }}
                     />
                   </span>
-                </button>
+                </div>
                 {shown &&
                   voters.length > 0 && (
                     <small className="poll__voters">

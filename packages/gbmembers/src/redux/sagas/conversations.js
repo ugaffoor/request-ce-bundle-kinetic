@@ -12,9 +12,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
-  deleteField,
   doc,
-  FieldPath,
   getDoc,
   getDocs,
   updateDoc,
@@ -726,41 +724,6 @@ export function* sendMessage({ payload } = {}) {
  * update quotes of it, the thread's preview and -- for an announcement --
  * every member's delivered copy. Mirrors editMessage() in the app.
  */
-/**
- * Records the viewer's choices in a poll, replacing any earlier vote; none
- * takes the vote back. A FieldPath, not a dotted string: a staff uid can
- * itself contain dots. firestore.rules lets a voter change only their own
- * entry, with options from the poll.
- */
-export function* votePoll({ payload } = {}) {
-  const store = getConversationStore();
-  const { conversationId: id, messageId, voterId, choices } = payload || {};
-  if (!store || !id || !messageId || !voterId) {
-    return;
-  }
-  try {
-    yield call(
-      updateDoc,
-      doc(
-        store,
-        CONVERSATIONS_COLLECTION,
-        id,
-        MESSAGES_SUBCOLLECTION,
-        messageId,
-      ),
-      new FieldPath('votes', voterId),
-      choices && choices.length ? choices : deleteField(),
-    );
-  } catch (e) {
-    const detail = yield call(describeAuthState);
-    yield put(
-      actions.setSendError(
-        `Your vote was not saved: ${e.message || String(e)} (${detail})`,
-      ),
-    );
-  }
-}
-
 export function* editMessage({ payload } = {}) {
   const store = getConversationStore();
   const { conversationId: id, messageId, text } = payload || {};
@@ -1170,7 +1133,6 @@ export function* watchConversations() {
   yield takeLatest(types.SUBSCRIBE_MESSAGES, watchMessageSnapshots);
   yield takeEvery(types.SEND_MESSAGE, sendMessage);
   yield takeEvery(types.EDIT_MESSAGE, editMessage);
-  yield takeEvery(types.VOTE_POLL, votePoll);
   yield takeEvery(types.EDIT_BROADCAST, editBroadcast);
   yield takeEvery(types.DELETE_MESSAGE, deleteMessage);
   yield takeEvery(types.MARK_CONVERSATION_READ, markConversationRead);
